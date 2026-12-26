@@ -15,16 +15,11 @@ function getSkyMood(condition?: string, rainProbability?: number): SkyMood {
 }
 
 const SKY_GRADIENT: Record<SkyMood, string> = {
-  clear:
-    'bg-gradient-to-br from-[#135DA8] via-[#2D8CE0] to-[#68B7F5] dark:from-[#0C223D] dark:via-[#153A63] dark:to-[#1E4F82]',
-  cloudy:
-    'bg-gradient-to-br from-[#2B6496] via-[#4B85B8] to-[#7FB0D6] dark:from-[#12263A] dark:via-[#1E3B57] dark:to-[#2D5070]',
-  rain:
-    'bg-gradient-to-br from-[#224163] via-[#355C82] to-[#567EA3] dark:from-[#0F1E30] dark:via-[#182E47] dark:to-[#244363]',
-  storm:
-    'bg-gradient-to-br from-[#182B44] via-[#284263] to-[#3E5D82] dark:from-[#0A1320] dark:via-[#132236] dark:to-[#1E3552]',
-  fog:
-    'bg-gradient-to-br from-[#3F6280] via-[#5F829E] to-[#86A5BE] dark:from-[#152432] dark:via-[#223548] dark:to-[#324A61]',
+  clear: 'dm-sky-clear',
+  cloudy: 'dm-sky-cloudy',
+  rain: 'dm-sky-rain',
+  storm: 'dm-sky-storm',
+  fog: 'dm-sky-fog',
 };
 
 export function WeatherConditionIcon({

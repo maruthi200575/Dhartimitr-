@@ -182,6 +182,38 @@
   animation: dm-cloud-drift-slow 28s ease-in-out infinite;
 }
 
+/* Standard sRGB sky gradients (safe in older Android WebViews where oklab gradients may be ignored) */
+.dm-sky-clear {
+  background: linear-gradient(135deg, #135DA8 0%, #2D8CE0 52%, #68B7F5 100%);
+}
+.dark .dm-sky-clear {
+  background: linear-gradient(135deg, #0C223D 0%, #153A63 52%, #1E4F82 100%);
+}
+.dm-sky-cloudy {
+  background: linear-gradient(135deg, #2B6496 0%, #4B85B8 52%, #7FB0D6 100%);
+}
+.dark .dm-sky-cloudy {
+  background: linear-gradient(135deg, #12263A 0%, #1E3B57 52%, #2D5070 100%);
+}
+.dm-sky-rain {
+  background: linear-gradient(135deg, #224163 0%, #355C82 52%, #567EA3 100%);
+}
+.dark .dm-sky-rain {
+  background: linear-gradient(135deg, #0F1E30 0%, #182E47 52%, #244363 100%);
+}
+.dm-sky-storm {
+  background: linear-gradient(135deg, #182B44 0%, #284263 52%, #3E5D82 100%);
+}
+.dark .dm-sky-storm {
+  background: linear-gradient(135deg, #0A1320 0%, #132236 52%, #1E3552 100%);
+}
+.dm-sky-fog {
+  background: linear-gradient(135deg, #3F6280 0%, #5F829E 52%, #86A5BE 100%);
+}
+.dark .dm-sky-fog {
+  background: linear-gradient(135deg, #152432 0%, #223548 52%, #324A61 100%);
+}
+
 /* Machined paper-edge top highlight on elevated dark-mode panels */
 .dark .dm-card-edge {
   box-shadow:
