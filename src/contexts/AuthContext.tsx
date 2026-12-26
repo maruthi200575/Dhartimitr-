@@ -3,8 +3,11 @@ import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import {
   auth,
   authFetch,
+  completeGoogleRedirectIfAny,
+  consumePendingRedirectRole,
   getServerSessionToken,
   logOut,
+  savePendingRedirectRole,
   setServerSessionToken,
   signInWithGoogle,
 } from '../lib/firebase.ts';
@@ -146,7 +149,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+
+    // Resolve any pending Google Sign-In redirect (used on Android / Appilix WebView)
+    void completeGoogleRedirectIfAny()
+      .then((cred) => {
+        if (!active || !cred) return;
+        const savedRole = consumePendingRedirectRole();
+        if (savedRole === 'admin' || savedRole === 'farmer' || savedRole === 'provider') {
+          setRoleIntent(savedRole);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Unable to complete Google Sign-In.');
+        setLoading(false);
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!active) return;
       setFirebaseUser(fbUser);
       if (getServerSessionToken()) {
         setLoading(false);
@@ -160,16 +181,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
         return;
       }
+      const savedRole = consumePendingRedirectRole();
+      if (savedRole === 'admin' || savedRole === 'farmer' || savedRole === 'provider') {
+        setRoleIntent(savedRole);
+      }
       try {
         await syncWithServer();
       } catch (err) {
         console.error('Auth sync error:', err);
         setError(err instanceof Error ? err.message : 'Unable to connect to your account.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     });
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [syncWithServer]);
 
   const login = async (targetRole?: AppRole) => {
@@ -178,8 +206,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRoleIntent(targetRole ?? null);
     setLoading(true);
     try {
-      await signInWithGoogle();
+      await signInWithGoogle(targetRole ?? null);
     } catch (err) {
+      savePendingRedirectRole(null);
       setRoleIntent(null);
       const msg = err instanceof Error ? err.message : 'Sign-in was cancelled or failed.';
       setError(msg);
