@@ -1,0 +1,6 @@
+{
+  "name": "DartiMitr",
+  "description": "AI-powered smart agriculture platform for Indian farmers with crop disease detection, multilingual farming assistant, market prices, government schemes, profit calculator, and agricultural service directory.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
