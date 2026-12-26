@@ -81,7 +81,8 @@ export const createPool = () => {
       ssl: cfg.sslEnabled
         ? { rejectUnauthorized: process.env['SQL_SSL_REJECT_UNAUTHORIZED'] === 'true' }
         : false,
-      max: 10,
+      max: process.env['NETLIFY'] ? 3 : 10,
+      idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 15000,
     });
 

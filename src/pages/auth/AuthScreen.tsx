@@ -37,6 +37,8 @@ import { CropVisual } from '../../components/common/CropVisual.tsx';
 import { ServiceVisual } from '../../components/common/ServiceVisual.tsx';
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher.tsx';
 import { ThemeToggle } from '../../components/common/ThemeToggle.tsx';
+import { PWAInstallButton } from '../../components/common/PWAInstallButton.tsx';
+import { WeatherConditionIcon, WeatherSkyCard } from '../../components/common/WeatherSkyCard.tsx';
 import { LoginRequiredModal } from '../../components/auth/LoginRequiredModal.tsx';
 import { useLanguage } from '../../contexts/LanguageContext.tsx';
 import { useTheme } from '../../contexts/ThemeContext.tsx';
@@ -261,6 +263,7 @@ export function AuthScreen({ onGoLogin, onGoSignup }: AuthScreenProps) {
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton compact />
             <ThemeToggle />
             <LanguageSwitcher />
             <button
@@ -307,7 +310,8 @@ export function AuthScreen({ onGoLogin, onGoSignup }: AuthScreenProps) {
                 {item.label}
               </button>
             ))}
-            <div className="pt-2 border-t border-dm-border flex gap-2">
+            <div className="pt-2 border-t border-dm-border flex flex-wrap items-center gap-2">
+              <PWAInstallButton />
               <button
                 type="button"
                 onClick={() => {
@@ -767,53 +771,67 @@ export function AuthScreen({ onGoLogin, onGoSignup }: AuthScreenProps) {
               </div>
             ) : (
               <div className="grid lg:grid-cols-12 gap-5 items-stretch">
-                <div className="lg:col-span-6 rounded-2xl bg-dm-dark dark:bg-gradient-to-br dark:from-[#1B261E] dark:via-[#151D17] dark:to-[#111612] dark:border dark:border-[#324030] text-white p-6 flex flex-col justify-between gap-5 dm-card-edge">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs text-[#CDE6D4] dark:text-[#C5BCA8] font-medium">{t('liveWeather')}</p>
-                      <p className="text-lg font-bold mt-0.5 flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 dark:text-[#E2B664]" aria-hidden="true" />
-                        {weather.location}
-                      </p>
+                <WeatherSkyCard
+                  condition={weather.current.condition}
+                  rainProbability={weather.current.rainProbability}
+                  className="lg:col-span-6 p-6"
+                >
+                  <div className="flex flex-col justify-between gap-5 h-full">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs text-sky-50/95 font-medium drop-shadow-xs">{t('liveWeather')}</p>
+                        <p className="text-lg font-bold mt-0.5 flex items-center gap-1.5 drop-shadow-xs">
+                          <MapPin className="w-4 h-4 text-sky-100" aria-hidden="true" />
+                          {weather.location}
+                        </p>
+                      </div>
+                      <div className="w-12 h-12 rounded-2xl bg-white/18 backdrop-blur-xs border border-white/25 flex items-center justify-center shadow-sm">
+                        <WeatherConditionIcon
+                          condition={weather.current.condition}
+                          className="w-7 h-7 text-amber-100 drop-shadow-sm"
+                        />
+                      </div>
                     </div>
-                    <CloudSun className="w-9 h-9 text-[#EAF6EE] dark:text-[#E2B664]" aria-hidden="true" />
-                  </div>
 
-                  <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                      <p className="text-4xl sm:text-5xl font-mono font-bold tabular-nums dark:text-[#E5B869]">
-                        {weather.current.temperature}°C
-                      </p>
-                      <p className="text-sm text-[#EAF6EE] mt-1">{weather.current.condition}</p>
+                    <div className="flex flex-wrap items-end justify-between gap-4">
+                      <div>
+                        <p className="text-4xl sm:text-5xl font-mono font-bold tabular-nums drop-shadow-sm">
+                          {weather.current.temperature}°C
+                        </p>
+                        <p className="text-sm text-sky-50 font-medium mt-1 drop-shadow-xs">{weather.current.condition}</p>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                        {weather.forecast.slice(0, 5).map((day) => (
+                          <div
+                            key={day.date}
+                            className="px-2 py-2 rounded-xl bg-white/16 backdrop-blur-xs border border-white/20 text-center text-[10px]"
+                          >
+                            <p className="font-semibold text-sky-100">{day.date.slice(5)}</p>
+                            <div className="flex justify-center my-1">
+                              <WeatherConditionIcon condition={day.condition} className="w-3.5 h-3.5 text-white" />
+                            </div>
+                            <p className="font-mono font-bold tabular-nums">{day.tempMax}°</p>
+                            <p className="text-sky-100/85">{day.rainProbability}%</p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div className="grid grid-cols-5 gap-2">
-                      {weather.forecast.slice(0, 5).map((day) => (
-                        <div
-                          key={day.date}
-                          className="px-2 py-2 rounded-lg bg-white/10 text-center text-[10px]"
-                        >
-                          <p className="font-semibold text-[#CDE6D4]">{day.date.slice(5)}</p>
-                          <p className="font-mono font-bold mt-0.5 tabular-nums">{day.tempMax}°</p>
-                          <p className="text-white/75">{day.rainProbability}%</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-3 gap-3 pt-3 border-t border-white/15 text-xs">
-                    <span className="flex items-center gap-1.5">
-                      <Droplets className="w-3.5 h-3.5 text-[#CDE6D4]" />
-                      {t('humidity')}: <strong className="font-mono">{weather.current.humidity}%</strong>
-                    </span>
-                    <span>
-                      {t('rainChance')}: <strong className="font-mono">{weather.current.rainProbability}%</strong>
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <Wind className="w-3.5 h-3.5 text-[#CDE6D4]" />
-                      <strong className="font-mono">{weather.current.windSpeed} km/h</strong>
-                    </span>
+                    <div className="grid grid-cols-3 gap-3 pt-3 border-t border-white/25 text-xs">
+                      <span className="flex items-center gap-1.5 drop-shadow-xs">
+                        <Droplets className="w-3.5 h-3.5 text-sky-100 shrink-0" />
+                        {t('humidity')}: <strong className="font-mono">{weather.current.humidity}%</strong>
+                      </span>
+                      <span className="drop-shadow-xs">
+                        {t('rainChance')}: <strong className="font-mono">{weather.current.rainProbability}%</strong>
+                      </span>
+                      <span className="flex items-center gap-1.5 drop-shadow-xs">
+                        <Wind className="w-3.5 h-3.5 text-sky-100 shrink-0" />
+                        <strong className="font-mono">{weather.current.windSpeed} km/h</strong>
+                      </span>
+                    </div>
                   </div>
-                </div>
+                </WeatherSkyCard>
 
                 <div className="lg:col-span-6 flex flex-col justify-between gap-4">
                   <div className="bg-dm-surface border border-dm-border rounded-2xl p-5 space-y-2 flex-1">

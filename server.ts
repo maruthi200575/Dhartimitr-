@@ -3,11 +3,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
-import { authRouter } from './src/server/routes/auth.ts';
-import { publicRouter } from './src/server/routes/public.ts';
-import { farmerRouter } from './src/server/routes/farmer.ts';
-import { providerRouter } from './src/server/routes/provider.ts';
-import { adminRouter } from './src/server/routes/admin.ts';
+import { createApiApp } from './src/server/app.ts';
 import { getDbConnectionMeta } from './src/db/index.ts';
 import { runSchemaMigrations } from './src/db/migrate.ts';
 import { seedCoreCropsAndDiseases } from './src/db/seedCrops.ts';
@@ -20,45 +16,79 @@ const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
-  const app = express();
-  app.use(express.json({ limit: '8mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '8mb' }));
-
   let lastMigrationState: { migrated: boolean; skipped?: boolean } = { migrated: false };
-
-  app.get('/api/health', (_req, res) => {
-    const meta = getDbConnectionMeta();
-    res.json({
-      status: 'ok',
-      service: 'dartimitr',
-      db: {
-        mode: meta.mode,
-        port: meta.port,
-        sslEnabled: meta.sslEnabled,
-        migratedOnStart: lastMigrationState.migrated,
-      },
-    });
-  });
-
-  app.use('/api/auth', authRouter);
-  app.use('/api/public', publicRouter);
-  app.use('/api/farmer', farmerRouter);
-  app.use('/api/provider', providerRouter);
-  app.use('/api/admin', adminRouter);
-
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'API endpoint not found.' });
-  });
+  const app = createApiApp(() => lastMigrationState);
 
   if (!isProduction) {
+    // HMR WebSocket is disabled in the preview proxy; serve a WebSocket-free
+    // /@vite/client implementing style injection and no-op hot-context APIs.
+    app.get('/@vite/client', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  }
+  style.textContent = content;
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (!url || (url[0] !== '.' && url[0] !== '/')) return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const hashIdx = url.indexOf('#');
+  const hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
+  const queryIdx = url.indexOf('?');
+  const search = queryIdx >= 0 ? url.slice(queryIdx, hashIdx >= 0 ? hashIdx : undefined) : '';
+  return pathname + '?' + queryToInject + (search ? '&' + search.slice(1) : '') + hash;
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    decline() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
+    });
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+          } else if (filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

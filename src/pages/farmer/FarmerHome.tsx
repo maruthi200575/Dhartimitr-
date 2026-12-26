@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { CropVisual } from '../../components/common/CropVisual.tsx';
 import { ErrorBanner } from '../../components/common/States.tsx';
+import { WeatherConditionIcon, WeatherSkyCard } from '../../components/common/WeatherSkyCard.tsx';
 import { useAuth } from '../../contexts/AuthContext.tsx';
 import { useLanguage } from '../../contexts/LanguageContext.tsx';
 import { useToast } from '../../components/common/Toast.tsx';
@@ -223,71 +224,83 @@ export function FarmerHome({
           </div>
         </div>
 
-        <div className="lg:col-span-7 bg-dm-dark dark:bg-gradient-to-br dark:from-[#1B261E] dark:via-[#151D17] dark:to-[#111612] dark:border dark:border-[#324030] text-white rounded-2xl p-6 flex flex-col justify-between dm-card-edge">
+        <WeatherSkyCard
+          condition={weather?.current.condition}
+          rainProbability={weather?.current.rainProbability}
+          className="lg:col-span-7 p-6"
+        >
           {weatherError ? (
             <ErrorBanner message={weatherError} onRetry={onRetryWeather} />
           ) : !weather ? (
             <div className="animate-pulse space-y-4">
-              <div className="h-5 w-40 bg-white/15 rounded" />
-              <div className="h-10 w-32 bg-white/20 rounded" />
-              <div className="h-4 w-3/4 bg-white/15 rounded" />
+              <div className="h-5 w-40 bg-white/20 rounded" />
+              <div className="h-10 w-32 bg-white/25 rounded" />
+              <div className="h-4 w-3/4 bg-white/20 rounded" />
             </div>
           ) : (
-            <>
+            <div className="flex flex-col justify-between h-full">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-medium text-[#EAF6EE] dark:text-[#C5BCA8]">
+                  <p className="text-xs font-medium text-sky-50/95 drop-shadow-xs">
                     {t('weatherOverview')} · {weather.location} · {t('liveWeather')}
                   </p>
-                  <div className="mt-2 flex items-baseline gap-3">
-                    <span className="text-4xl sm:text-5xl font-bold font-mono tabular-nums dark:text-[#E5B869]">
-                      {Math.round(weather.current.temperature)}°C
-                    </span>
-                    <span className="text-base text-[#EAF6EE] font-medium">
-                      {weather.current.condition}
-                    </span>
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-white/18 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
+                      <WeatherConditionIcon
+                        condition={weather.current.condition}
+                        className="w-6 h-6 text-amber-100 drop-shadow-sm"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-2.5">
+                      <span className="text-4xl sm:text-5xl font-bold font-mono tabular-nums drop-shadow-sm">
+                        {Math.round(weather.current.temperature)}°C
+                      </span>
+                      <span className="text-base text-sky-50 font-medium drop-shadow-xs">
+                        {weather.current.condition}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate('weather')}
-                  className="text-xs font-semibold text-[#EAF6EE] hover:text-white inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="text-xs font-semibold text-white bg-white/16 hover:bg-white/26 backdrop-blur-xs border border-white/25 px-3 py-1.5 rounded-lg inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer"
                 >
                   5-Day Forecast <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="mt-5 grid grid-cols-3 gap-4 pt-4 border-t border-white/15 text-sm">
+              <div className="mt-5 grid grid-cols-3 gap-4 pt-4 border-t border-white/25 text-sm">
                 <div className="flex items-center gap-2">
-                  <Droplets className="w-4 h-4 text-[#EAF6EE] shrink-0" aria-hidden="true" />
+                  <Droplets className="w-4 h-4 text-sky-100 shrink-0" aria-hidden="true" />
                   <div>
-                    <p className="text-[11px] text-[#EAF6EE]/80">{t('humidity')}</p>
-                    <p className="font-mono font-semibold tabular-nums">{weather.current.humidity}%</p>
+                    <p className="text-[11px] text-sky-100/85">{t('humidity')}</p>
+                    <p className="font-mono font-semibold tabular-nums drop-shadow-xs">{weather.current.humidity}%</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <CloudRain className="w-4 h-4 text-[#EAF6EE] shrink-0" aria-hidden="true" />
+                  <CloudRain className="w-4 h-4 text-sky-100 shrink-0" aria-hidden="true" />
                   <div>
-                    <p className="text-[11px] text-[#EAF6EE]/80">{t('rainChance')}</p>
-                    <p className="font-mono font-semibold tabular-nums">{weather.current.rainProbability}%</p>
+                    <p className="text-[11px] text-sky-100/85">{t('rainChance')}</p>
+                    <p className="font-mono font-semibold tabular-nums drop-shadow-xs">{weather.current.rainProbability}%</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Wind className="w-4 h-4 text-[#EAF6EE] shrink-0" aria-hidden="true" />
+                  <Wind className="w-4 h-4 text-sky-100 shrink-0" aria-hidden="true" />
                   <div>
-                    <p className="text-[11px] text-[#EAF6EE]/80">{t('wind')}</p>
-                    <p className="font-mono font-semibold tabular-nums">{weather.current.windSpeed} km/h</p>
+                    <p className="text-[11px] text-sky-100/85">{t('wind')}</p>
+                    <p className="font-mono font-semibold tabular-nums drop-shadow-xs">{weather.current.windSpeed} km/h</p>
                   </div>
                 </div>
               </div>
 
-              <p className="mt-4 text-sm text-[#EAF6EE] leading-snug">
+              <p className="mt-4 text-sm text-sky-50 leading-snug drop-shadow-xs">
                 <span className="font-semibold text-white">Today&apos;s advice:</span>{' '}
                 {weather.advisory.headline}. {weather.advisory.recommendations[0]}
               </p>
-            </>
+            </div>
           )}
-        </div>
+        </WeatherSkyCard>
       </section>
 
       {/* 8 Farmer Quick Actions */}

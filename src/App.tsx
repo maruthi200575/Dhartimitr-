@@ -4,6 +4,8 @@ import { LanguageProvider } from './contexts/LanguageContext.tsx';
 import { ThemeProvider } from './contexts/ThemeContext.tsx';
 import { ToastProvider } from './components/common/Toast.tsx';
 import { BrandMark } from './components/common/BrandMark.tsx';
+import { ErrorBoundary } from './components/common/ErrorBoundary.tsx';
+import { OfflineIndicator } from './components/common/OfflineIndicator.tsx';
 import { AuthScreen } from './pages/auth/AuthScreen.tsx';
 import { LoginPage } from './pages/auth/LoginPage.tsx';
 import { SignupPage } from './pages/auth/SignupPage.tsx';
@@ -100,14 +102,17 @@ function DartiMitrRouter() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <LanguageProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <DartiMitrRouter />
-          </AuthProvider>
-        </ToastProvider>
-      </LanguageProvider>
-    </ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
+        <LanguageProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <DartiMitrRouter />
+              <OfflineIndicator />
+            </AuthProvider>
+          </ToastProvider>
+        </LanguageProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   );
 }

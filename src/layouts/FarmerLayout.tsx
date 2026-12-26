@@ -11,6 +11,7 @@ import {
 import { BrandMark } from '../components/common/BrandMark.tsx';
 import { LanguageSwitcher } from '../components/common/LanguageSwitcher.tsx';
 import { ThemeToggle } from '../components/common/ThemeToggle.tsx';
+import { PWAInstallButton } from '../components/common/PWAInstallButton.tsx';
 import { useAuth } from '../contexts/AuthContext.tsx';
 import { useLanguage } from '../contexts/LanguageContext.tsx';
 import type { NotificationItem } from '../types/dartimitr.ts';
@@ -91,6 +92,7 @@ export function FarmerLayout({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton compact />
             <ThemeToggle />
             <div className="hidden sm:block">
               <LanguageSwitcher />
@@ -144,7 +146,7 @@ export function FarmerLayout({
 
       {/* Mobile 5-Item Bottom Navigation with Prominent Central Crop Scan */}
       <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dm-surface/95 backdrop-blur-md border-t border-dm-border"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-dm-surface/95 backdrop-blur-md border-t border-dm-border pb-safe"
         aria-label="Farmer navigation"
       >
         <div className="grid grid-cols-5 items-end h-16 px-1">

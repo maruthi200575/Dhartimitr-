@@ -12,7 +12,29 @@ export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+export const signInWithGoogle = async () => {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isWebView = /; wv\)/i.test(ua) || /appilix/i.test(ua);
+  try {
+    return await signInWithPopup(auth, googleAuthProvider);
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (
+      isWebView ||
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/web-storage-unsupported'
+    ) {
+      throw new Error(
+        'Google Sign-In popup is restricted inside the Android app view. Please sign in using your Email/Phone and Password above.',
+      );
+    }
+    throw err;
+  }
+};
 export const logOut = () => signOut(auth);
 
 // In-memory server session token for Email/Password login (never persisted in Web Storage)
