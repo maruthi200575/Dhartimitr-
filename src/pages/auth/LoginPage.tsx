@@ -94,7 +94,7 @@ export function LoginPage({ onBackHome, onGoSignup }: LoginPageProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: forgotEmail.trim() }),
       });
-      const data = (await res.json()) as { message?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
       if (!res.ok) throw new Error(data.error || 'Please enter a valid email.');
       setForgotMsg(data.message || 'Check recovery instructions above.');
     } catch (err) {

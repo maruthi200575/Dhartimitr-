@@ -303,3 +303,30 @@ export interface FarmerStory {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface DiseaseReferencePhoto {
+  imageUrl: string;
+  caption: string;
+}
+
+export interface DiseaseReferenceEntry {
+  diseaseSlug: string;
+  cropSlug: string;
+  diseaseName: string;
+  visualCue: string;
+  photos: DiseaseReferencePhoto[];
+  updatedAt: string;
+}
+
+export interface AiQuickFaq {
+  id: string;
+  cropSlug: 'general' | 'rice' | 'tomato' | 'maize' | 'cotton' | 'ragi' | 'sugarcane';
+  language: Language;
+  question: string;
+  keywords: string[];
+  answer: string;
+  followUps: string[];
+  isActive: boolean;
+  updatedAt: string;
+}
+

@@ -22,6 +22,7 @@ import {
   getDistrictCoords,
 } from '../constants.ts';
 import { getPublicPageSettings } from '../publicSettings.ts';
+import { getDiseaseReferences } from '../aiKnowledge.ts';
 import {
   getLiveFeedStatus,
   isLiveFeedConfigured,
@@ -519,6 +520,18 @@ publicRouter.get('/stories', async (_req, res) => {
   } catch (error) {
     console.error('Failed to load farmer stories:', error);
     res.status(500).json({ error: 'Failed to load farmer stories.' });
+  }
+});
+
+// Public disease visual comparison cards (Admin-managed)
+publicRouter.get('/disease-references', async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const references = await getDiseaseReferences();
+    res.json({ references });
+  } catch (error) {
+    console.error('Failed to load disease references:', error);
+    res.status(500).json({ error: 'Failed to load disease references.' });
   }
 });
 

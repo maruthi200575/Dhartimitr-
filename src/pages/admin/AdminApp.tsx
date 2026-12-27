@@ -53,6 +53,7 @@ import type {
 import { compressImageToDataUrl, extractDirectImageUrl, formatCurrency, formatDate } from '../../utils/format.ts';
 import { FarmerApp } from '../farmer/FarmerApp.tsx';
 import { ProviderApp } from '../provider/ProviderApp.tsx';
+import { AiKnowledgePanel } from './AiKnowledgePanel.tsx';
 
 type AdminTab =
   | 'overview'
@@ -339,7 +340,7 @@ export function AdminApp() {
       showToast(`User marked ${next}.`, 'success');
       await loadAll();
     } else {
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       showToast(data.error || 'Action failed.', 'error');
     }
   };
@@ -532,7 +533,7 @@ export function AdminApp() {
       setDiseaseForm({ ...EMPTY_DISEASE, cropId: crops[0]?.id ?? 1 });
       await loadAll();
     } else {
-      const d = (await res.json()) as { error?: string };
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
       showToast(d.error || 'Invalid disease details.', 'error');
     }
   };
@@ -619,7 +620,7 @@ export function AdminApp() {
       setSchemeForm(EMPTY_SCHEME);
       await loadAll();
     } else {
-      const d = (await res.json()) as { error?: string };
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
       showToast(d.error || 'Could not save scheme.', 'error');
     }
   };
@@ -655,7 +656,7 @@ export function AdminApp() {
       setStoryForm(EMPTY_STORY);
       await loadAll();
     } else {
-      const d = (await res.json()) as { error?: string };
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
       showToast(d.error || 'Could not save story.', 'error');
     }
   };
@@ -1889,6 +1890,7 @@ export function AdminApp() {
                   </p>
                 </div>
               </div>
+              <AiKnowledgePanel crops={crops} diseases={diseases} />
               <div className="bg-dm-surface border border-dm-border rounded-2xl overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-dm-border font-bold text-base">
                   Prediction Audit Records ({scans.length})

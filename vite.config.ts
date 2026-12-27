@@ -60,7 +60,7 @@ export default defineConfig(() => {
           globIgnores: ['**/assets/aistudio/**'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\/auth\//, /^\/\.netlify\//],
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,

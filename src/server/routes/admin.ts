@@ -25,6 +25,15 @@ import {
 import { requireAuth, requireRole, type AuthRequest } from '../../middleware/auth.ts';
 import { DARTIMITR_AI_MODEL } from '../../lib/gemini.ts';
 import { getPublicPageSettings, savePublicPageSettings } from '../publicSettings.ts';
+import {
+  createFaqId,
+  deleteAiQuickFaq,
+  deleteDiseaseReference,
+  getAiQuickFaqs,
+  getDiseaseReferences,
+  saveAiQuickFaqs,
+  saveDiseaseReference,
+} from '../aiKnowledge.ts';
 import { isSafeImageUrl, isSafeUrl, normalizeImageUrl } from '../security.ts';
 import { syncLiveMarketPrices } from '../agmarknet.ts';
 
@@ -1180,6 +1189,177 @@ adminRouter.put('/public-settings', async (req: AuthRequest, res) => {
     res.status(500).json({ error: 'Failed to save public page settings.' });
   }
 });
+
+// --- Admin AI Knowledge: Disease Visual Cues, Reference Photos & Instant FAQs ---
+const diseaseReferencePhotoSchema = z.object({
+  imageUrl: z
+    .string()
+    .transform((v) => normalizeImageUrl(v))
+    .refine(
+      (v) => Boolean(v) && isSafeImageUrl(v),
+      'Please provide a valid https:// URL, /path, or JPEG/PNG/WebP image under 2 MB.',
+    ),
+  caption: z.string().trim().max(140).optional().default(''),
+});
+
+const diseaseReferenceSchema = z.object({
+  cropSlug: z.string().trim().min(2).max(40),
+  diseaseName: z.string().trim().min(2).max(160),
+  visualCue: z.string().trim().max(320).optional().default(''),
+  photos: z.array(diseaseReferencePhotoSchema).max(2).default([]),
+});
+
+const faqItemSchema = z.object({
+  cropSlug: z.enum(['general', 'rice', 'tomato', 'maize', 'cotton', 'ragi', 'sugarcane']).default('general'),
+  language: z.enum(['en', 'kn', 'hi', 'mr', 'te']).default('en'),
+  question: z.string().trim().min(3).max(220),
+  keywords: z.array(z.string().trim().min(2).max(40)).max(12).default([]),
+  answer: z.string().trim().min(5).max(1200),
+  followUps: z.array(z.string().trim().min(2).max(70)).max(3).default([]),
+  isActive: z.boolean().default(true),
+});
+
+adminRouter.get('/ai-knowledge', async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const [references, faqs] = await Promise.all([getDiseaseReferences(), getAiQuickFaqs()]);
+    res.json({ references, faqs });
+  } catch (error) {
+    console.error('Load AI knowledge error:', error);
+    res.status(500).json({ error: 'Failed to load AI knowledge settings.' });
+  }
+});
+
+adminRouter.put('/ai-knowledge/reference/:diseaseSlug', async (req: AuthRequest, res) => {
+  try {
+    const diseaseSlug = String(req.params.diseaseSlug ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,100}$/.test(diseaseSlug)) {
+      res.status(400).json({ error: 'Invalid disease identifier.' });
+      return;
+    }
+    const parsed = diseaseReferenceSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Please check photo URLs and visual cue details.',
+      });
+      return;
+    }
+    const references = await saveDiseaseReference({
+      diseaseSlug,
+      cropSlug: parsed.data.cropSlug,
+      diseaseName: parsed.data.diseaseName,
+      visualCue: parsed.data.visualCue,
+      photos: parsed.data.photos,
+    });
+    await logAdminAction(
+      req,
+      'ai_reference_updated',
+      'disease_reference',
+      diseaseSlug,
+      `Saved ${parsed.data.photos.length} photo(s) & visual cue for ${parsed.data.diseaseName}`,
+    );
+    res.json({ references, reference: references[diseaseSlug] });
+  } catch (error) {
+    console.error('Save disease reference error:', error);
+    res.status(500).json({ error: 'Failed to save disease reference.' });
+  }
+});
+
+adminRouter.delete('/ai-knowledge/reference/:diseaseSlug', async (req: AuthRequest, res) => {
+  try {
+    const diseaseSlug = String(req.params.diseaseSlug ?? '').trim().toLowerCase();
+    const references = await deleteDiseaseReference(diseaseSlug);
+    await logAdminAction(
+      req,
+      'ai_reference_deleted',
+      'disease_reference',
+      diseaseSlug,
+      `Cleared reference photos & cue for ${diseaseSlug}`,
+    );
+    res.json({ references });
+  } catch (error) {
+    console.error('Delete disease reference error:', error);
+    res.status(500).json({ error: 'Failed to remove disease reference.' });
+  }
+});
+
+adminRouter.post('/ai-knowledge/faqs', async (req: AuthRequest, res) => {
+  try {
+    const parsed = faqItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Please fill in question and verified answer.',
+      });
+      return;
+    }
+    const current = await getAiQuickFaqs();
+    if (current.length >= 100) {
+      res.status(400).json({ error: 'Maximum of 100 instant FAQs reached. Remove unused items first.' });
+      return;
+    }
+    const nextItem = {
+      id: createFaqId(),
+      ...parsed.data,
+      updatedAt: new Date().toISOString(),
+    };
+    const faqs = await saveAiQuickFaqs([nextItem, ...current]);
+    await logAdminAction(req, 'ai_faq_created', 'ai_faq', nextItem.id, nextItem.question.slice(0, 80));
+    res.status(201).json({ faq: nextItem, faqs });
+  } catch (error) {
+    console.error('Create AI FAQ error:', error);
+    res.status(500).json({ error: 'Failed to add instant FAQ.' });
+  }
+});
+
+adminRouter.put('/ai-knowledge/faqs/:id', async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params.id ?? '').trim();
+    if (!id) {
+      res.status(400).json({ error: 'Invalid FAQ ID.' });
+      return;
+    }
+    const parsed = faqItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || 'Invalid FAQ update details.',
+      });
+      return;
+    }
+    const current = await getAiQuickFaqs();
+    const idx = current.findIndex((item) => item.id === id);
+    if (idx < 0) {
+      res.status(404).json({ error: 'FAQ entry not found.' });
+      return;
+    }
+    const updatedItem = {
+      ...current[idx],
+      ...parsed.data,
+      id,
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = [...current];
+    nextList[idx] = updatedItem;
+    const faqs = await saveAiQuickFaqs(nextList);
+    await logAdminAction(req, 'ai_faq_updated', 'ai_faq', id, updatedItem.question.slice(0, 80));
+    res.json({ faq: updatedItem, faqs });
+  } catch (error) {
+    console.error('Update AI FAQ error:', error);
+    res.status(500).json({ error: 'Failed to update instant FAQ.' });
+  }
+});
+
+adminRouter.delete('/ai-knowledge/faqs/:id', async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params.id ?? '').trim();
+    const faqs = await deleteAiQuickFaq(id);
+    await logAdminAction(req, 'ai_faq_deleted', 'ai_faq', id, 'Removed instant FAQ');
+    res.json({ faqs });
+  } catch (error) {
+    console.error('Delete AI FAQ error:', error);
+    res.status(500).json({ error: 'Failed to remove instant FAQ.' });
+  }
+});
+
 
 
 

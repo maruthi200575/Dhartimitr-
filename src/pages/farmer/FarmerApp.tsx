@@ -59,9 +59,11 @@ export function FarmerApp() {
         qs.set('district', dist);
       }
       const res = await fetch(`/api/public/weather?${qs.toString()}`);
-      const data = (await res.json()) as WeatherData & { error?: string };
-      if (!res.ok) throw new Error(data.error || 'Weather service unavailable.');
-      setWeather(data);
+      const data = (await res.json().catch(() => ({}))) as Partial<WeatherData> & { error?: string };
+      if (!res.ok || !('temperature' in data)) {
+        throw new Error(data.error || 'Weather service unavailable.');
+      }
+      setWeather(data as WeatherData);
     } catch (err) {
       setWeatherError(err instanceof Error ? err.message : 'Unable to load weather.');
     }

@@ -6,3 +6,8 @@ export const ai = new GoogleGenAI({
 });
 
 export const DARTIMITR_AI_MODEL = 'gemini-helium';
+export const DARTIMITR_FALLBACK_MODELS = [
+  DARTIMITR_AI_MODEL,
+  'gemini-3.5-flash-lite',
+] as const;
+

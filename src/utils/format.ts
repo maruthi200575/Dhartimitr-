@@ -24,7 +24,11 @@ export function formatShortDate(dateStr: string): string {
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-export async function compressImageToDataUrl(file: File, maxDim = 960): Promise<string> {
+export async function compressImageToDataUrl(
+  file: File,
+  maxDim = 1024,
+  quality = 0.88,
+): Promise<string> {
   if (!['image/jpeg', 'image/png', 'image/webp', 'image/jpg'].includes(file.type)) {
     throw new Error('Please choose a JPEG, PNG, or WebP image.');
   }
@@ -51,7 +55,7 @@ export async function compressImageToDataUrl(file: File, maxDim = 960): Promise<
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = String(reader.result);
     };

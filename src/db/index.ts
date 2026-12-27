@@ -13,24 +13,43 @@ export function resolveDbConfig() {
       process.env['SUPABASE_DB_PASSWORD'],
   );
 
+  // Optional DATABASE_URL fallback (e.g. single Supabase connection string on Netlify)
+  let parsedDbUrl: URL | null = null;
+  if (!usingSupabaseVars && !(process.env['SQL_HOST'] || '').trim()) {
+    const rawUrl = (process.env['DATABASE_URL'] || '').trim();
+    if (rawUrl) {
+      try {
+        parsedDbUrl = new URL(rawUrl);
+      } catch {
+        parsedDbUrl = null;
+      }
+    }
+  }
+
   const host = (
-    usingSupabaseVars ? process.env['SUPABASE_DB_HOST'] : process.env['SQL_HOST'] || ''
+    usingSupabaseVars
+      ? process.env['SUPABASE_DB_HOST']
+      : (process.env['SQL_HOST'] || parsedDbUrl?.hostname || '')
   )!.trim();
   const database = (
     usingSupabaseVars
       ? process.env['SUPABASE_DB_NAME'] || 'postgres'
-      : process.env['SQL_DB_NAME'] || ''
+      : process.env['SQL_DB_NAME'] ||
+        (parsedDbUrl?.pathname ? decodeURIComponent(parsedDbUrl.pathname.replace(/^\//, '')) : '')
   ).trim();
   const user = (
-    usingSupabaseVars ? process.env['SUPABASE_DB_USER'] : process.env['SQL_USER'] || ''
+    usingSupabaseVars
+      ? process.env['SUPABASE_DB_USER']
+      : process.env['SQL_USER'] || (parsedDbUrl?.username ? decodeURIComponent(parsedDbUrl.username) : '')
   )!.trim();
   const password = usingSupabaseVars
     ? process.env['SUPABASE_DB_PASSWORD'] || ''
-    : process.env['SQL_PASSWORD'] || '';
+    : process.env['SQL_PASSWORD'] ||
+      (parsedDbUrl?.password ? decodeURIComponent(parsedDbUrl.password) : '');
 
   const rawPort = usingSupabaseVars
     ? process.env['SUPABASE_DB_PORT'] || process.env['SQL_PORT'] || '5432'
-    : process.env['SQL_PORT'] || '5432';
+    : process.env['SQL_PORT'] || parsedDbUrl?.port || '5432';
   const parsedPort = Number(rawPort);
   const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 5432;
 

@@ -17,7 +17,12 @@ import { ErrorBanner } from '../../components/common/States.tsx';
 import { useLanguage } from '../../contexts/LanguageContext.tsx';
 import { useToast } from '../../components/common/Toast.tsx';
 import { authFetch } from '../../lib/firebase.ts';
-import type { Crop, CropScan, Language } from '../../types/dartimitr.ts';
+import type {
+  Crop,
+  CropScan,
+  DiseaseReferenceEntry,
+  Language,
+} from '../../types/dartimitr.ts';
 import { compressImageToDataUrl, formatDate } from '../../utils/format.ts';
 
 const GUIDE_LEAF_IMG = '/src/assets/images/crop_tomato_vine_1798057152215.jpg';
@@ -59,7 +64,7 @@ const SCAN_COPY: Record<
     tip1: 'Natural daylight — avoid dark shadows or flash glare.',
     tip2: 'Hold steady and keep one leaf in sharp focus.',
     tip3: 'Include both healthy tissue and visible spots or curl.',
-    supportedNote: 'If a photo is blurry or outside our 6 supported crops, DhartiMitr honestly flags low confidence rather than guessing.',
+    supportedNote: 'Only our 6 supported crops (Rice, Tomato, Maize, Cotton, Ragi, Sugarcane) are diagnosed. Borderline photos show the closest match with a clear caution note.',
   },
   kn: {
     captureBtn: 'ಫೋಟೋ ತೆಗೆಯಿರಿ',
@@ -77,7 +82,7 @@ const SCAN_COPY: Record<
     tip1: 'ನೈಸರ್ಗಿಕ ಬೆಳಕಿನಲ್ಲಿ ಫೋಟೋ ತೆಗೆಯಿರಿ.',
     tip2: 'ಒಂದೇ ಎಲೆಯನ್ನು ಸ್ಪಷ್ಟ ಫೋಕಸ್‌ನಲ್ಲಿ ಹಿಡಿಯಿರಿ.',
     tip3: 'ಆರೋಗ್ಯಕರ ಭಾಗ ಮತ್ತು ಚುಕ್ಕೆಗಳನ್ನು ತೋರಿಸಿ.',
-    supportedNote: 'ಫೋಟೋ ಅಸ್ಪಷ್ಟವಾಗಿದ್ದರೆ ಧರ್ತಿಮಿತ್ರ ಕಡಿಮೆ ವಿಶ್ವಾಸಾರ್ಹತೆ ಎಂದು ಸ್ಪಷ್ಟವಾಗಿ ತಿಳಿಸುತ್ತದೆ.',
+    supportedNote: 'ನಮ್ಮ 6 ಬೆಂಬಲಿತ ಬೆಳೆಗಳಿಗೆ ಮಾತ್ರ ರೋಗ ಪತ್ತೆ ಮಾಡಲಾಗುತ್ತದೆ. ಅಸ್ಪಷ್ಟ ಫೋಟೋಗಳಿಗೆ ಎಚ್ಚರಿಕೆಯೊಂದಿಗೆ ಹತ್ತಿರದ ಹೊಂದಾಣಿಕೆಯನ್ನು ತೋರಿಸಲಾಗುತ್ತದೆ.',
   },
   hi: {
     captureBtn: 'फ़ोटो खींचें',
@@ -95,7 +100,7 @@ const SCAN_COPY: Record<
     tip1: 'प्राकृतिक रोशनी में फ़ोटो लें, तेज़ छाया से बचें।',
     tip2: 'कैमरा स्थिर रखें और एक पत्ती को साफ़ फोकस करें।',
     tip3: 'स्वस्थ हिस्से और रोग के धब्बों दोनों को दिखाएं।',
-    supportedNote: 'धुंधली या असंगत फ़ोटो होने पर DhartiMitr अनुमान लगाने के बजाय स्पष्ट रूप से कम विश्वास दिखाता है।',
+    supportedNote: 'केवल हमारी 6 समर्थित फ़सलों की जांच की जाती है। हल्की अस्पष्ट फ़ोटो पर चेतावनी के साथ निकटतम मिलान दिखाया जाता है।',
   },
   mr: {
     captureBtn: 'फोटो काढा',
@@ -113,7 +118,7 @@ const SCAN_COPY: Record<
     tip1: 'नैसर्गिक दिवसाच्या प्रकाशात फोटो घ्या.',
     tip2: 'एकच पान स्पष्ट फोकसमध्ये ठेवा.',
     tip3: 'निरोगी भाग आणि डाग दोन्ही दाखवा.',
-    supportedNote: 'फोटो अस्पष्ट असल्यास DhartiMitr अंदाज न लावता कमी विश्वासार्हता स्पष्टपणे दाखवते.',
+    supportedNote: 'फक्त आमच्या 6 समर्थित पिकांसाठीच निदान केले जाते. अस्पष्ट फोटोवर इशाऱ्यासह जवळचा अंदाज दाखवला जातो.',
   },
   te: {
     captureBtn: 'ఫోటో తీయండి',
@@ -131,7 +136,7 @@ const SCAN_COPY: Record<
     tip1: 'సహజ పగటి వెలుతురులో ఫోటో తీయండి.',
     tip2: 'ఒకే ఆకును స్పష్టమైన ఫోకస్‌లో పట్టుకోండి.',
     tip3: 'ఆరోగ్యకరమైన భాగం మరియు మచ్చలు రెండూ చూపించండి.',
-    supportedNote: 'ఫోటో అస్పష్టంగా ఉంటే DhartiMitr ఊహించకుండా తక్కువ విశ్వసనీయతను స్పష్టంగా చూపిస్తుంది.',
+    supportedNote: 'మా 6 మద్దతు గల పంటలకు మాత్రమే నిర్ధారణ చేయబడుతుంది. అస్పష్టమైన ఫోటోలకు హెచ్చరికతో దగ్గరి ఫలితం చూపబడుతుంది.',
   },
 };
 
@@ -162,6 +167,7 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [cameraStarting, setCameraStarting] = useState(false);
+  const [references, setReferences] = useState<Record<string, DiseaseReferenceEntry>>({});
 
   const stopCameraStream = () => {
     if (streamRef.current) {
@@ -174,7 +180,21 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
   };
 
   useEffect(() => {
-    return () => stopCameraStream();
+    let active = true;
+    fetch('/api/public/disease-references')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { references?: Record<string, DiseaseReferenceEntry> } | null) => {
+        if (active && data?.references && typeof data.references === 'object') {
+          setReferences(data.references);
+        }
+      })
+      .catch(() => {
+        // Optional comparison cards degrade silently when offline
+      });
+    return () => {
+      active = false;
+      stopCameraStream();
+    };
   }, []);
 
   const startLiveCamera = async (mode: 'environment' | 'user') => {
@@ -226,7 +246,7 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
 
-    const maxDim = 960;
+    const maxDim = 1024;
     const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
     const width = Math.round(video.videoWidth * scale);
     const height = Math.round(video.videoHeight * scale);
@@ -238,7 +258,7 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, width, height);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
     setPreview(dataUrl);
     setActiveScan(null);
     setError(null);
@@ -251,7 +271,7 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
     if (!file) return;
     setError(null);
     try {
-      const compressed = await compressImageToDataUrl(file, 960);
+      const compressed = await compressImageToDataUrl(file, 1024, 0.88);
       setPreview(compressed);
       setActiveScan(null);
     } catch (err) {
@@ -275,17 +295,31 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
           language,
         }),
       });
-      const data = (await res.json()) as { scan?: CropScan; error?: string; message?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        scan?: CropScan;
+        scanOutcome?: 'verified' | 'caveat' | 'unsupported';
+        error?: string;
+        message?: string;
+      };
       if (!res.ok || !data.scan) {
-        throw new Error(data.error || 'Analysis failed.');
+        throw new Error(data.error || 'Analysis failed. Please try again in a moment.');
       }
       setActiveScan(data.scan);
       await onScanSaved();
+      const outcome =
+        data.scanOutcome ??
+        (!data.scan.isLowConfidence
+          ? 'verified'
+          : data.scan.diseaseId
+            ? 'caveat'
+            : 'unsupported');
       showToast(
-        data.scan.isLowConfidence
-          ? 'Low confidence result — please review guidance.'
-          : 'Crop scan completed and saved to your history.',
-        data.scan.isLowConfidence ? 'info' : 'success',
+        outcome === 'verified'
+          ? 'Crop scan completed and saved to your history.'
+          : outcome === 'caveat'
+            ? 'Best matching condition shown with a caution note.'
+            : 'Photo could not be matched to the 6 supported crops.',
+        outcome === 'verified' ? 'success' : 'info',
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not analyze crop image.');
@@ -495,17 +529,21 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
                 </div>
               </div>
             </div>
-          ) : displayed.isLowConfidence || displayed.status === 'low_confidence' ? (
+          ) : (displayed.isLowConfidence || displayed.status === 'low_confidence') &&
+            !displayed.diseaseId ? (
             <div className="bg-dm-amber-bg border border-dm-amber-border rounded-2xl p-6 space-y-4">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-6 h-6 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <h2 className="text-lg font-bold text-dm-amber-strong">Low Confidence Result</h2>
+                  <h2 className="text-lg font-bold text-dm-amber-strong">
+                    Unsupported or Unclear Photo
+                  </h2>
                   <p className="text-sm text-dm-amber-strong mt-1 leading-relaxed">
-                    Unable to identify the crop condition confidently. Please upload a clearer image or try another photograph.
+                    {displayed.aiSummary ||
+                      'Unable to match this photo to our 6 supported crops (Rice, Tomato, Maize, Cotton, Ragi, Sugarcane). Please capture a clearer daylight close-up.'}
                   </p>
                   <p className="text-xs text-dm-amber-strong/80 mt-2 font-mono tabular-nums">
-                    Model confidence: {Math.round(displayed.confidence * 100)}% · Engine: {displayed.modelVersion}
+                    Match certainty: {Math.round(displayed.confidence * 100)}% · Engine: {displayed.modelVersion}
                   </p>
                 </div>
               </div>
@@ -514,69 +552,210 @@ export function CropScanPage({ crops, scans, onScanSaved }: CropScanPageProps) {
                   Visual note: {displayed.symptoms}
                 </p>
               )}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => startLiveCamera(facingMode)}
+                  className="min-h-[40px] px-4 bg-dm-surface border border-dm-amber-border hover:bg-white text-dm-amber-strong text-xs font-semibold rounded-xl inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{copy.retakeBtn}</span>
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="bg-dm-surface border border-dm-border rounded-2xl overflow-hidden">
-              <div className="p-6 border-b border-dm-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-dm-muted">
-                    {displayed.detectedCropName} · {displayed.modelVersion}
-                  </p>
-                  <h2 className="text-2xl font-bold text-dm-ink mt-1 flex items-center gap-2">
-                    {displayed.isHealthy ? (
-                      <CheckCircle2 className="w-6 h-6 text-[#16A34A] shrink-0" aria-hidden="true" />
-                    ) : (
-                      <ShieldAlert className="w-6 h-6 text-[#D97706] shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{displayed.diseaseName}</span>
-                  </h2>
-                  {displayed.aiSummary && (
-                    <p className="text-sm text-dm-muted mt-2 leading-relaxed">
-                      {displayed.aiSummary}
-                    </p>
-                  )}
+            <div className="space-y-4">
+              {(displayed.isLowConfidence || displayed.status === 'low_confidence') && (
+                <div className="bg-dm-amber-bg border border-dm-amber-border rounded-2xl px-5 py-4 flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle
+                      className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="text-sm font-bold text-dm-amber-strong">
+                        Best Match — Lower Certainty
+                      </p>
+                      <p className="text-xs text-dm-amber-strong mt-0.5 leading-relaxed">
+                        Showing the closest verified match for {displayed.detectedCropName}. Take a clearer daylight close-up or confirm with your local Raitha Samparka Kendra before spraying.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => startLiveCamera(facingMode)}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-dm-surface border border-dm-amber-border text-dm-amber-strong text-xs font-semibold cursor-pointer hover:bg-white"
+                  >
+                    {copy.retakeBtn}
+                  </button>
                 </div>
-                <div className="text-left sm:text-right shrink-0">
-                  <p className="text-xs text-dm-muted">Confidence</p>
-                  <p className="text-2xl font-mono font-bold text-dm-accent tabular-nums">
-                    {Math.round(displayed.confidence * 100)}%
-                  </p>
-                  <p className="text-xs font-semibold capitalize text-dm-muted mt-0.5">
-                    Severity: {displayed.severity}
-                  </p>
+              )}
+
+              <div className="bg-dm-surface border border-dm-border rounded-2xl overflow-hidden">
+                <div className="p-6 border-b border-dm-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold text-dm-muted">
+                      {displayed.detectedCropName} · {displayed.modelVersion}
+                    </p>
+                    <h2 className="text-2xl font-bold text-dm-ink mt-1 flex items-center gap-2">
+                      {displayed.isHealthy ? (
+                        <CheckCircle2 className="w-6 h-6 text-[#16A34A] shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ShieldAlert className="w-6 h-6 text-[#D97706] shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{displayed.diseaseName}</span>
+                    </h2>
+                    {displayed.aiSummary && (
+                      <p className="text-sm text-dm-muted mt-2 leading-relaxed">
+                        {displayed.aiSummary}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-left sm:text-right shrink-0">
+                    <p className="text-xs text-dm-muted">Confidence</p>
+                    <p className="text-2xl font-mono font-bold text-dm-accent tabular-nums">
+                      {Math.round(displayed.confidence * 100)}%
+                    </p>
+                    <p className="text-xs font-semibold capitalize text-dm-muted mt-0.5">
+                      Severity: {displayed.severity}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-6 grid sm:grid-cols-2 gap-5 text-sm">
+                  <div>
+                    <h3 className="font-semibold text-dm-ink">{t('symptoms')}</h3>
+                    <p className="text-dm-muted mt-1 leading-relaxed">{displayed.symptoms}</p>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-dm-ink">{t('causes')}</h3>
+                    <p className="text-dm-muted mt-1 leading-relaxed">{displayed.causes}</p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-dm-light border border-dm-border">
+                    <h3 className="font-semibold text-dm-accent">{t('organicTreatment')}</h3>
+                    <p className="text-dm-ink mt-1 leading-relaxed">
+                      {displayed.organicTreatment}
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-xl bg-dm-bg border border-dm-border">
+                    <h3 className="font-semibold text-dm-ink">{t('chemicalTreatment')}</h3>
+                    <p className="text-dm-muted mt-1 leading-relaxed">
+                      {displayed.chemicalTreatment}
+                    </p>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-dm-ink">{t('prevention')}</h3>
+                    <p className="text-dm-muted mt-1 leading-relaxed">{displayed.prevention}</p>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-dm-ink">{t('farmingAdvice')}</h3>
+                    <p className="text-dm-muted mt-1 leading-relaxed">{displayed.farmingAdvice}</p>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-6 grid sm:grid-cols-2 gap-5 text-sm">
-                <div>
-                  <h3 className="font-semibold text-dm-ink">{t('symptoms')}</h3>
-                  <p className="text-dm-muted mt-1 leading-relaxed">{displayed.symptoms}</p>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-dm-ink">{t('causes')}</h3>
-                  <p className="text-dm-muted mt-1 leading-relaxed">{displayed.causes}</p>
-                </div>
-                <div className="p-4 rounded-xl bg-dm-light border border-dm-border">
-                  <h3 className="font-semibold text-dm-accent">{t('organicTreatment')}</h3>
-                  <p className="text-dm-ink mt-1 leading-relaxed">
-                    {displayed.organicTreatment}
-                  </p>
-                </div>
-                <div className="p-4 rounded-xl bg-dm-bg border border-dm-border">
-                  <h3 className="font-semibold text-dm-ink">{t('chemicalTreatment')}</h3>
-                  <p className="text-dm-muted mt-1 leading-relaxed">
-                    {displayed.chemicalTreatment}
-                  </p>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-dm-ink">{t('prevention')}</h3>
-                  <p className="text-dm-muted mt-1 leading-relaxed">{displayed.prevention}</p>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-dm-ink">{t('farmingAdvice')}</h3>
-                  <p className="text-dm-muted mt-1 leading-relaxed">{displayed.farmingAdvice}</p>
-                </div>
-              </div>
+              {(() => {
+                const cropSlug = (displayed.detectedCropSlug ?? '').toLowerCase();
+                const diseaseNameLower = (displayed.diseaseName ?? '').trim().toLowerCase();
+                const entriesForCrop = Object.values(references).filter(
+                  (entry) => entry.cropSlug.toLowerCase() === cropSlug,
+                );
+                const matchedRef = entriesForCrop.find(
+                  (entry) => entry.diseaseName.trim().toLowerCase() === diseaseNameLower,
+                );
+                const siblingRefs = entriesForCrop
+                  .filter(
+                    (entry) =>
+                      entry.diseaseSlug !== matchedRef?.diseaseSlug &&
+                      (entry.photos?.length ?? 0) > 0,
+                  )
+                  .slice(0, 2);
+
+                const hasMatchedContent =
+                  Boolean(matchedRef?.visualCue?.trim()) ||
+                  (matchedRef?.photos?.length ?? 0) > 0;
+
+                if (!hasMatchedContent && siblingRefs.length === 0) return null;
+
+                return (
+                  <div className="bg-dm-surface border border-dm-border rounded-2xl p-5 space-y-4">
+                    <div>
+                      <h3 className="font-bold text-sm text-dm-ink">
+                        Visual Comparison — {displayed.detectedCropName}
+                      </h3>
+                      {matchedRef?.visualCue?.trim() && (
+                        <p className="text-xs text-dm-muted mt-1 leading-relaxed">
+                          Key look-for cue: {matchedRef.visualCue}
+                        </p>
+                      )}
+                    </div>
+
+                    {((matchedRef?.photos?.length ?? 0) > 0 || displayed.imageData) && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {displayed.imageData && (
+                          <div className="rounded-xl overflow-hidden border border-dm-border bg-dm-bg">
+                            <img
+                              src={displayed.imageData}
+                              alt="Your scanned leaf"
+                              className="w-full h-28 object-cover"
+                            />
+                            <p className="px-2.5 py-1.5 text-[11px] font-semibold text-dm-ink truncate">
+                              Your Leaf Photo
+                            </p>
+                          </div>
+                        )}
+                        {matchedRef?.photos?.map((photo, idx) => (
+                          <div
+                            key={`${matchedRef.diseaseSlug}-${idx}`}
+                            className="rounded-xl overflow-hidden border border-dm-accent-soft/40 bg-dm-light"
+                          >
+                            <img
+                              src={photo.imageUrl}
+                              alt={photo.caption || matchedRef.diseaseName}
+                              className="w-full h-28 object-cover"
+                            />
+                            <p className="px-2.5 py-1.5 text-[11px] font-semibold text-dm-accent truncate">
+                              {photo.caption || `Ref: ${matchedRef.diseaseName}`}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {siblingRefs.length > 0 && (
+                      <div className="pt-3 border-t border-dm-border space-y-2">
+                        <p className="text-[11px] font-semibold text-dm-muted">
+                          Compare other {displayed.detectedCropName} conditions
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                          {siblingRefs.map((sib) => (
+                            <div
+                              key={sib.diseaseSlug}
+                              className="flex items-center gap-2.5 p-2 rounded-xl bg-dm-bg border border-dm-border"
+                            >
+                              <img
+                                src={sib.photos[0].imageUrl}
+                                alt={sib.diseaseName}
+                                className="w-12 h-12 rounded-lg object-cover shrink-0 border border-dm-border"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-dm-ink truncate">
+                                  {sib.diseaseName}
+                                </p>
+                                {sib.visualCue && (
+                                  <p className="text-[11px] text-dm-muted line-clamp-2">
+                                    {sib.visualCue}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 

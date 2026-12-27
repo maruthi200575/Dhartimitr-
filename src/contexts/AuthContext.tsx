@@ -104,7 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const res = await authFetch('/api/auth/sync', { method: 'POST' });
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       user?: AppUser;
       suspended?: boolean;
       error?: string;
@@ -229,7 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       token?: string;
       user?: AppUser;
       farmerProfile?: FarmerProfile | null;
@@ -256,7 +256,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       token?: string;
       user?: AppUser;
       farmerProfile?: FarmerProfile | null;

@@ -55,6 +55,7 @@ export function AssistantPage() {
   const [imageData, setImageData] = useState('');
   const [sending, setSending] = useState(false);
   const [listening, setListening] = useState(false);
+  const [followUps, setFollowUps] = useState<string[]>([]);
 
   const loadConversations = async () => {
     const res = await authFetch('/api/farmer/chat/conversations');
@@ -85,6 +86,7 @@ export function AssistantPage() {
 
   const openConversation = async (id: number) => {
     setActiveId(id);
+    setFollowUps([]);
     const res = await authFetch(`/api/farmer/chat/conversations/${id}/messages`);
     if (res.ok) {
       const data = (await res.json()) as { messages: ChatMessage[] };
@@ -96,13 +98,14 @@ export function AssistantPage() {
     setActiveId(undefined);
     setMessages([]);
     setImageData('');
+    setFollowUps([]);
   };
 
   const handleImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const compressed = await compressImageToDataUrl(file, 720);
+      const compressed = await compressImageToDataUrl(file, 900, 0.85);
       setImageData(compressed);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Invalid image.', 'error');
@@ -240,10 +243,11 @@ export function AssistantPage() {
 
   const sendMessage = async (textOverride?: string) => {
     const text = (textOverride ?? input).trim();
-    if (!text) return;
+    if (!text || sending) return;
     if (listening) stopVoice();
     setSending(true);
     setInput('');
+    setFollowUps([]);
     const currentImg = imageData;
     setImageData('');
 
@@ -267,9 +271,10 @@ export function AssistantPage() {
           imageData: currentImg || undefined,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         conversationId?: number;
         message?: ChatMessage;
+        followUps?: string[];
         error?: string;
       };
       if (!res.ok || !data.message) {
@@ -277,6 +282,7 @@ export function AssistantPage() {
       }
       setActiveId(data.conversationId);
       setMessages((prev) => [...prev, data.message!]);
+      setFollowUps(Array.isArray(data.followUps) ? data.followUps.slice(0, 3) : []);
       await loadConversations();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Assistant error.', 'error');
@@ -407,10 +413,26 @@ export function AssistantPage() {
                 </div>
               ))
             )}
+            {!sending && followUps.length > 0 && messages[messages.length - 1]?.role === 'assistant' && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {followUps.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => sendMessage(chip)}
+                    className="px-3 py-1.5 rounded-full bg-dm-light hover:bg-dm-primary hover:text-white border border-dm-border text-dm-accent text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            )}
             {sending && (
               <div className="flex justify-start">
-                <div className="px-4 py-3 rounded-2xl bg-dm-light text-dm-accent text-xs font-medium">
-                  Thinking...
+                <div className="px-4 py-3 rounded-2xl bg-dm-light text-dm-accent text-xs font-medium inline-flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-dm-accent-soft animate-pulse" aria-hidden="true" />
+                  <span>Thinking…</span>
                 </div>
               </div>
             )}

@@ -20,8 +20,15 @@ import {
   supportedCrops,
 } from '../../db/schema.ts';
 import { requireAuth, requireRole, type AuthRequest } from '../../middleware/auth.ts';
-import { ai, DARTIMITR_AI_MODEL } from '../../lib/gemini.ts';
+import { ai, DARTIMITR_AI_MODEL, DARTIMITR_FALLBACK_MODELS } from '../../lib/gemini.ts';
 import { LOW_CONFIDENCE_MESSAGE } from '../constants.ts';
+import {
+  getAiQuickFaqs,
+  getCachedChatReply,
+  getDiseaseReferences,
+  matchQuickFaq,
+  setCachedChatReply,
+} from '../aiKnowledge.ts';
 
 export const farmerRouter = Router();
 
@@ -94,6 +101,180 @@ function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } | n
     base64: match[2],
   };
 }
+
+function getGeminiStatusCode(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const e = error as { status?: unknown; statusCode?: unknown; code?: unknown };
+  const raw = e.status ?? e.statusCode ?? e.code;
+  return typeof raw === 'number' ? raw : undefined;
+}
+
+function isTransientGeminiError(error: unknown): boolean {
+  const status = getGeminiStatusCode(error);
+  if (status && [500, 502, 503, 504].includes(status)) return true;
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    msg.includes('overloaded') ||
+    msg.includes('unavailable') ||
+    msg.includes('internal error') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('fetch failed')
+  );
+}
+
+const modelCooldownUntil = new Map<string, number>();
+
+function isRateLimitError(error: unknown): boolean {
+  const status = getGeminiStatusCode(error);
+  if (status === 429) return true;
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    msg.includes('rate limit') ||
+    msg.includes('too_many_requests') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('quota')
+  );
+}
+
+function parseRetryCooldownMs(error: unknown): number {
+  const msg = error instanceof Error ? error.message : '';
+  // Match hints like "retry in 20h23m50s", "retry in 45m", or "retry in 30s"
+  const match = /retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i.exec(msg);
+  if (match && (match[1] || match[2] || match[3])) {
+    const hours = Number(match[1] ?? 0);
+    const minutes = Number(match[2] ?? 0);
+    const seconds = Number(match[3] ?? 0);
+    const totalMs = (hours * 3600 + minutes * 60 + seconds) * 1000;
+    if (totalMs > 0) return Math.min(totalMs, 24 * 60 * 60 * 1000);
+  }
+  if (/per day/i.test(msg)) return 60 * 60 * 1000;
+  return 60 * 1000;
+}
+
+async function callGeminiWithFallback<T>(
+  fn: (model: string) => Promise<T>,
+): Promise<{ result: T; model: string }> {
+  const now = Date.now();
+  const activeModels = DARTIMITR_FALLBACK_MODELS.filter(
+    (m) => (modelCooldownUntil.get(m) ?? 0) <= now,
+  );
+  // If every model is currently in cooldown, still try the fallback chain once in case quota reset
+  const candidates = activeModels.length > 0 ? activeModels : [...DARTIMITR_FALLBACK_MODELS];
+  let lastError: unknown;
+
+  for (const model of candidates) {
+    try {
+      const result = await fn(model);
+      modelCooldownUntil.delete(model);
+      return { result, model };
+    } catch (error) {
+      lastError = error;
+      if (isRateLimitError(error)) {
+        const cooldownMs = parseRetryCooldownMs(error);
+        modelCooldownUntil.set(model, Date.now() + cooldownMs);
+        console.warn(
+          `Gemini model "${model}" hit rate limit; cooling down for ${Math.round(cooldownMs / 1000)}s and trying fallback if available.`,
+        );
+        continue;
+      }
+      if (isTransientGeminiError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, 650));
+        try {
+          const result = await fn(model);
+          return { result, model };
+        } catch (retryErr) {
+          lastError = retryErr;
+          if (isRateLimitError(retryErr)) {
+            modelCooldownUntil.set(model, Date.now() + parseRetryCooldownMs(retryErr));
+            continue;
+          }
+          throw retryErr;
+        }
+      }
+      throw error;
+    }
+  }
+
+  throw lastError;
+}
+
+function formatGeminiErrorMessage(error: unknown, feature: 'scan' | 'chat'): string {
+  const status = getGeminiStatusCode(error);
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  if (isRateLimitError(error)) {
+    if (msg.includes('per day') || /retry in\s+\d+h/i.test(msg)) {
+      return 'Daily free-tier AI limit reached. Please try again later or upgrade your API key tier in Settings > Secrets. Common farming FAQs still answer instantly.';
+    }
+    return 'AI service is busy right now (rate limit reached). Please wait a few seconds and try again.';
+  }
+  if (
+    status === 401 ||
+    status === 403 ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('permission_denied')
+  ) {
+    return 'AI service key could not be verified. Please check your Gemini API key in Settings > Secrets.';
+  }
+  return feature === 'scan'
+    ? 'AI crop analysis is currently unavailable. Please try again shortly.'
+    : 'AI Assistant is temporarily unavailable. Please try again in a moment.';
+}
+
+function getLanguageDisplayName(language: string, native = false): string {
+  if (language === 'kn') return native ? 'Kannada (ಕನ್ನಡ)' : 'Kannada';
+  if (language === 'hi') return native ? 'Hindi (हिन्दी)' : 'Hindi';
+  if (language === 'mr') return native ? 'Marathi (मराठी)' : 'Marathi';
+  if (language === 'te') return native ? 'Telugu (తెలుగు)' : 'Telugu';
+  return 'English';
+}
+
+function normalizeSlug(raw: string | undefined | null): string {
+  return (raw ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+}
+
+function compactText(text: string | null | undefined, maxLen: number): string {
+  const cleaned = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+function safeParseJsonObject(raw: string): Record<string, unknown> | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    const start = trimmed.indexOf('{');
+    const end = trimmed.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const parsed = JSON.parse(trimmed.slice(start, end + 1));
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+const DEFAULT_FOLLOW_UPS: Record<string, string[]> = {
+  en: ['Organic control options?', 'When should I spray?', 'How to prevent next season?'],
+  kn: ['ಸಾವಯವ ನಿಯಂತ್ರಣ ವಿಧಾನ?', 'ಸಿಂಪಡಿಸುವ ಸರಿಯಾದ ಸಮಯ?', 'ಮುಂದೆ ತಡೆಗಟ್ಟುವುದು ಹೇಗೆ?'],
+  hi: ['जैविक नियंत्रण उपाय?', 'छिड़काव का सही समय?', 'अगले सीजन में बचाव कैसे करें?'],
+  mr: ['सेंद्रिय नियंत्रण उपाय?', 'फवारणीची योग्य वेळ?', 'पुढच्या हंगामात प्रतिबंध कसा?'],
+  te: ['సేంద్రీయ నియంత్రణ మార్గాలు?', 'పిచికారీ చేసే సరైన సమయం?', 'తదుపరి సీజన్‌లో నివారణ ఎలా?'],
+};
+
+const SCHEME_KEYWORD_RE =
+  /scheme|subsid|yojana|insur|loan|kisan|pm-?kisan|bima|bhima|credit|grant|eligib|apply|portal|government|govt|money|help|fund|ಯೋಜನೆ|ಸಹಾಯಧನ|ವಿಮೆ|ಸಾಲ|योजना|सब्सिडी|बीमा|कर्ज|अनुदान|పథకం|సబ్సిడీ|బీమా/i;
+
 
 // --- Farms CRUD ---
 farmerRouter.get('/farms', async (req: AuthRequest, res) => {
@@ -217,137 +398,181 @@ farmerRouter.post('/scans/analyze', async (req: AuthRequest, res) => {
       return;
     }
 
-    const crops = await db
-      .select()
-      .from(supportedCrops)
-      .where(eq(supportedCrops.isActive, true));
-    const diseases = await db
-      .select({
-        id: cropDiseases.id,
-        cropId: cropDiseases.cropId,
-        slug: cropDiseases.slug,
-        name: cropDiseases.name,
-        isHealthy: cropDiseases.isHealthy,
-        severity: cropDiseases.severity,
-        symptoms: cropDiseases.symptoms,
-        causes: cropDiseases.causes,
-        organicTreatment: cropDiseases.organicTreatment,
-        chemicalTreatment: cropDiseases.chemicalTreatment,
-        prevention: cropDiseases.prevention,
-        farmingAdvice: cropDiseases.farmingAdvice,
-      })
-      .from(cropDiseases)
-      .where(eq(cropDiseases.isActive, true));
+    const [crops, diseases, references] = await Promise.all([
+      db
+        .select()
+        .from(supportedCrops)
+        .where(eq(supportedCrops.isActive, true)),
+      db
+        .select({
+          id: cropDiseases.id,
+          cropId: cropDiseases.cropId,
+          slug: cropDiseases.slug,
+          name: cropDiseases.name,
+          isHealthy: cropDiseases.isHealthy,
+          severity: cropDiseases.severity,
+          symptoms: cropDiseases.symptoms,
+          causes: cropDiseases.causes,
+          organicTreatment: cropDiseases.organicTreatment,
+          chemicalTreatment: cropDiseases.chemicalTreatment,
+          prevention: cropDiseases.prevention,
+          farmingAdvice: cropDiseases.farmingAdvice,
+        })
+        .from(cropDiseases)
+        .where(eq(cropDiseases.isActive, true)),
+      getDiseaseReferences(),
+    ]);
 
     const cropById = new Map(crops.map((c) => [c.id, c]));
+    const cropBySlug = new Map(crops.map((c) => [normalizeSlug(c.slug), c]));
+    const selectedCrop =
+      requestedCropSlug !== 'auto' ? cropBySlug.get(normalizeSlug(requestedCropSlug)) : undefined;
+
+    // Ground vision diagnosis with actual visual symptom checklists + Admin distinguishing cues
     const catalogueText = diseases
       .map((d) => {
         const crop = cropById.get(d.cropId);
-        return `- cropSlug: "${crop?.slug}", diseaseSlug: "${d.slug}", name: "${d.name}", healthy: ${d.isHealthy}`;
+        const isFocusCrop = !selectedCrop || crop?.id === selectedCrop.id;
+        const symptomLen = isFocusCrop ? 220 : 90;
+        const adminCue = references[normalizeSlug(d.slug)]?.visualCue?.trim();
+        const cueSuffix = adminCue ? ` | keyCue: ${compactText(adminCue, 140)}` : '';
+        return `- cropSlug: "${crop?.slug}" (${crop?.nameEn}) | diseaseSlug: "${d.slug}" | name: "${d.name}" | healthy: ${d.isHealthy} | visualSymptoms: ${compactText(d.symptoms, symptomLen)}${cueSuffix}`;
       })
       .join('\n');
 
-    const languageName =
-      language === 'kn'
-        ? 'Kannada'
-        : language === 'hi'
-          ? 'Hindi'
-          : language === 'mr'
-            ? 'Marathi'
-            : language === 'te'
-              ? 'Telugu'
-              : 'English';
+    const languageName = getLanguageDisplayName(language, false);
 
-    const interaction = await ai.interactions.create({
-      model: DARTIMITR_AI_MODEL,
-      system_instruction: `You are DhartiMitr's strict agricultural crop vision verifier for India.
-ONLY diagnose these six supported crops: rice, tomato, maize, cotton, ragi, sugarcane.
-Catalogue of verified classes:
+    const { result: interaction, model: usedScanModel } = await callGeminiWithFallback((model) =>
+      ai.interactions.create({
+        model,
+        generation_config: { thinking_level: 'low' },
+        system_instruction: `You are DhartiMitr's specialist Indian crop leaf diagnostician.
+ONLY diagnose these 6 supported crops: rice, tomato, maize, cotton, ragi, sugarcane.
+
+Verified 6-crop disease catalogue with key visual symptoms:
 ${catalogueText}
 
-Rules:
-1. If the image is blurry, too dark, not a plant/leaf/crop, or NOT one of the 6 supported crops, set isSupportedCrop=false and confidence <= 0.35.
-2. If you cannot reliably tell the disease apart, return a realistic low confidence (< 0.60) and diseaseSlug="".
-3. Never invent diseases outside the catalogue. Pick the closest exact diseaseSlug from the catalogue if confident.
-4. Provide short practical summary text in ${languageName}.`,
-      input: [
-        {
-          type: 'image',
-          mime_type: img.mimeType,
-          data: img.base64,
-        },
-        {
-          type: 'text',
-          text:
-            requestedCropSlug === 'auto'
-              ? `Identify which of the 6 supported crops this image shows and inspect for visible disease or healthy condition. Respond in ${languageName}.`
-              : `Farmer indicated this crop is "${requestedCropSlug}". Verify whether the image matches and identify any visible disease or healthy condition. Respond in ${languageName}.`,
-        },
-      ],
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            isSupportedCrop: { type: 'boolean' },
-            detectedCropSlug: {
-              type: 'string',
-              description: 'rice | tomato | maize | cotton | ragi | sugarcane | unknown',
-            },
-            diseaseSlug: {
-              type: 'string',
-              description: 'Exact slug from verified catalogue or empty string if uncertain',
-            },
-            isHealthy: { type: 'boolean' },
-            confidence: {
-              type: 'number',
-              description: 'Calibrated confidence between 0 and 1',
-            },
-            severity: {
-              type: 'string',
-              description: 'none | low | moderate | high | unknown',
-            },
-            summary: { type: 'string' },
-            observedSymptoms: { type: 'string' },
+Diagnosis Rules:
+1. First verify whether the photo shows a plant leaf/stem/fruit from one of the 6 supported crops.
+   - If it is NOT a plant/crop (object, person, text, blank, pitch-black) OR clearly a different crop (e.g., apple, mango, rose, potato, wheat, banana, chilli, grape, citrus), set isSupportedCrop=false, detectedCropSlug="unknown", diseaseSlug="", confidence <= 0.30.
+2. If the photo IS one of the 6 supported crops (even in moderate daylight, slight blur, or partial leaf angle), set isSupportedCrop=true, pick the exact matching detectedCropSlug, and compare visible spots, rings, halos, lesions, streaks, powdery/velvety growth, yellowing, curling, or healthy green tissue against the visualSymptoms above.
+   - Choose the single closest exact diseaseSlug belonging ONLY to that detectedCropSlug.
+   - Note: Never invent slugs outside the catalogue and never pick a diseaseSlug from a different crop.
+3. Calibrate confidence honestly between 0 and 1:
+   - 0.70–0.96: Clear leaf photo with distinct matching symptoms (or clearly healthy leaf).
+   - 0.40–0.64: Supported crop is recognizable, and one disease is the best match, but lighting, angle, focus, or early-stage symptoms leave some uncertainty. Add a short plain-language caveatNote explaining what makes the photo uncertain.
+   - 0.00–0.34: Unreadable, severely blurred, non-plant, or unsupported crop.
+4. Keep summary, observedSymptoms, and caveatNote concise and farmer-friendly in ${languageName}.`,
+        input: [
+          {
+            type: 'image',
+            mime_type: img.mimeType,
+            data: img.base64,
           },
-          required: [
-            'isSupportedCrop',
-            'detectedCropSlug',
-            'diseaseSlug',
-            'isHealthy',
-            'confidence',
-            'severity',
-            'summary',
-            'observedSymptoms',
-          ],
+          {
+            type: 'text',
+            text:
+              requestedCropSlug === 'auto'
+                ? `Identify which of the 6 supported crops (rice, tomato, maize, cotton, ragi, sugarcane) this photo shows and match the closest verified condition using the visual symptom checklist. Respond in ${languageName}.`
+                : `Farmer selected "${requestedCropSlug}". First confirm this matches "${requestedCropSlug}" (or correct to another of the 6 supported crops if unmistakably different, or reject if unsupported/non-plant). Then pick the closest exact diseaseSlug for that crop. Respond in ${languageName}.`,
+          },
+        ],
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              isSupportedCrop: { type: 'boolean' },
+              detectedCropSlug: {
+                type: 'string',
+                description: 'rice | tomato | maize | cotton | ragi | sugarcane | unknown',
+              },
+              diseaseSlug: {
+                type: 'string',
+                description: 'Exact slug from the verified catalogue matching detectedCropSlug, or empty string if unsupported/unreadable',
+              },
+              isHealthy: { type: 'boolean' },
+              confidence: {
+                type: 'number',
+                description: 'Calibrated confidence between 0 and 1',
+              },
+              severity: {
+                type: 'string',
+                description: 'none | low | moderate | high | unknown',
+              },
+              summary: { type: 'string' },
+              observedSymptoms: { type: 'string' },
+              caveatNote: { type: 'string' },
+            },
+            required: [
+              'isSupportedCrop',
+              'detectedCropSlug',
+              'diseaseSlug',
+              'isHealthy',
+              'confidence',
+              'severity',
+              'summary',
+              'observedSymptoms',
+              'caveatNote',
+            ],
+          },
         },
-      },
-    });
+      }),
+    );
 
     const rawJson = interaction.output_text?.trim() || '';
-    if (!rawJson) {
-      throw new Error('AI vision service returned an empty response.');
+    const parsedResult = safeParseJsonObject(rawJson);
+    if (!parsedResult) {
+      throw new Error('AI vision service returned an unreadable response.');
     }
 
-    const result = JSON.parse(rawJson) as {
-      isSupportedCrop: boolean;
-      detectedCropSlug: string;
-      diseaseSlug: string;
-      isHealthy: boolean;
-      confidence: number;
-      severity: string;
-      summary: string;
-      observedSymptoms: string;
-    };
+    const isSupportedCrop = Boolean(parsedResult.isSupportedCrop);
+    const detectedCropSlugRaw = normalizeSlug(String(parsedResult.detectedCropSlug ?? ''));
+    const diseaseSlugRaw = normalizeSlug(String(parsedResult.diseaseSlug ?? ''));
+    const confidence = Math.max(0, Math.min(1, Number(parsedResult.confidence) || 0));
+    const aiSummaryText = String(parsedResult.summary ?? '').trim();
+    const observedSymptomsText = String(parsedResult.observedSymptoms ?? '').trim();
+    const caveatNoteText = String(parsedResult.caveatNote ?? '').trim();
 
-    const confidence = Math.max(0, Math.min(1, Number(result.confidence) || 0));
-    const matchedCrop = crops.find((c) => c.slug === result.detectedCropSlug);
-    const matchedDisease = diseases.find((d) => d.slug === result.diseaseSlug);
+    const matchedCrop = cropBySlug.get(detectedCropSlugRaw);
+    // Strict crop-scoped disease match so one crop can never accidentally match another crop's disease
+    const matchedDisease = matchedCrop
+      ? diseases.find(
+          (d) =>
+            d.cropId === matchedCrop.id &&
+            (normalizeSlug(d.slug) === diseaseSlugRaw ||
+              normalizeSlug(d.name) === diseaseSlugRaw),
+        )
+      : undefined;
 
-    const isLowConfidence =
-      !result.isSupportedCrop || !matchedCrop || confidence < 0.6 || !matchedDisease;
+    // 3-tier confidence handling:
+    // - unsupported: not one of the 6 crops, unreadable, or < 0.35 confidence
+    // - caveat: supported crop + valid disease match between 0.35 and 0.64 (show best match + clear amber caveat)
+    // - verified: supported crop + valid disease match >= 0.65
+    let scanOutcome: 'verified' | 'caveat' | 'unsupported' = 'unsupported';
+    if (isSupportedCrop && matchedCrop && matchedDisease && confidence >= 0.65) {
+      scanOutcome = 'verified';
+    } else if (isSupportedCrop && matchedCrop && matchedDisease && confidence >= 0.35) {
+      scanOutcome = 'caveat';
+    }
+
+    const isUnsupported = scanOutcome === 'unsupported';
+    const isLowConfidence = scanOutcome !== 'verified';
+
+    const caveatSummary =
+      caveatNoteText ||
+      'Possible match based on visible cues, but photo clarity or lighting limits certainty. Retake a close-up in daylight or verify with your local Raitha Samparka Kendra before applying chemicals.';
+
+    const finalSummary =
+      scanOutcome === 'verified'
+        ? aiSummaryText || 'Diagnosis completed against DhartiMitr verified crop records.'
+        : scanOutcome === 'caveat'
+          ? aiSummaryText
+            ? `${aiSummaryText} Caution: ${caveatSummary}`
+            : caveatSummary
+          : aiSummaryText || LOW_CONFIDENCE_MESSAGE;
 
     const [saved] = await db
       .insert(cropScans)
@@ -355,32 +580,40 @@ Rules:
         userId,
         requestedCropSlug,
         imageData,
-        detectedCropSlug: matchedCrop?.slug ?? result.detectedCropSlug ?? 'unknown',
+        detectedCropSlug: matchedCrop?.slug ?? detectedCropSlugRaw ?? 'unknown',
         detectedCropName: matchedCrop?.nameEn ?? 'Unidentified',
-        diseaseId: isLowConfidence ? null : matchedDisease.id,
-        diseaseName: isLowConfidence ? 'Low Confidence' : matchedDisease.name,
-        isHealthy: isLowConfidence ? false : matchedDisease.isHealthy,
+        diseaseId: isUnsupported ? null : matchedDisease!.id,
+        diseaseName: isUnsupported ? 'Unsupported / Unclear Photo' : matchedDisease!.name,
+        isHealthy: isUnsupported ? false : matchedDisease!.isHealthy,
         confidence,
-        severity: isLowConfidence ? 'unknown' : matchedDisease.severity,
-        modelVersion: DARTIMITR_AI_MODEL,
+        severity: isUnsupported ? 'unknown' : matchedDisease!.severity,
+        modelVersion: usedScanModel,
         isLowConfidence,
-        status: isLowConfidence ? 'low_confidence' : 'completed',
-        aiSummary: isLowConfidence ? LOW_CONFIDENCE_MESSAGE : result.summary,
-        symptoms: isLowConfidence
-          ? result.observedSymptoms || ''
-          : matchedDisease.symptoms,
-        causes: isLowConfidence ? '' : matchedDisease.causes,
-        organicTreatment: isLowConfidence ? '' : matchedDisease.organicTreatment,
-        chemicalTreatment: isLowConfidence ? '' : matchedDisease.chemicalTreatment,
-        prevention: isLowConfidence ? '' : matchedDisease.prevention,
-        farmingAdvice: isLowConfidence ? '' : matchedDisease.farmingAdvice,
+        status: scanOutcome === 'verified' ? 'completed' : 'low_confidence',
+        aiSummary: finalSummary,
+        symptoms: isUnsupported
+          ? observedSymptomsText || ''
+          : observedSymptomsText
+            ? `${matchedDisease!.symptoms} (Observed: ${observedSymptomsText})`
+            : matchedDisease!.symptoms,
+        causes: isUnsupported ? '' : matchedDisease!.causes,
+        organicTreatment: isUnsupported ? '' : matchedDisease!.organicTreatment,
+        chemicalTreatment: isUnsupported ? '' : matchedDisease!.chemicalTreatment,
+        prevention: isUnsupported ? '' : matchedDisease!.prevention,
+        farmingAdvice: isUnsupported ? '' : matchedDisease!.farmingAdvice,
         language,
       })
       .returning();
 
     res.status(201).json({
       scan: saved,
-      message: isLowConfidence ? LOW_CONFIDENCE_MESSAGE : 'Diagnosis completed.',
+      scanOutcome,
+      message:
+        scanOutcome === 'verified'
+          ? 'Diagnosis completed.'
+          : scanOutcome === 'caveat'
+            ? 'Best matching condition shown with caution — please confirm if unsure.'
+            : LOW_CONFIDENCE_MESSAGE,
     });
   } catch (error) {
     console.error('AI crop scan error:', error);
@@ -407,9 +640,8 @@ Rules:
     } catch {
       // ignore secondary log failure
     }
-    res.status(502).json({
-      error:
-        'AI crop analysis is currently unavailable. Please verify your API configuration or try again shortly.',
+    res.status(isRateLimitError(error) ? 429 : 502).json({
+      error: formatGeminiErrorMessage(error, 'scan'),
     });
   }
 });
@@ -501,10 +733,18 @@ farmerRouter.post('/chat/send', async (req: AuthRequest, res) => {
       language,
     });
 
-    // Pull verified knowledge context from PostgreSQL
-    const [diseases, schemes] = await Promise.all([
+    const parsedImg = imageData ? parseDataUrl(imageData) : null;
+
+    // Pull lean, relevant knowledge context & Admin FAQs from PostgreSQL in parallel
+    const [crops, diseases, schemes, recentHistory, references, quickFaqs] = await Promise.all([
+      db
+        .select({ id: supportedCrops.id, slug: supportedCrops.slug, nameEn: supportedCrops.nameEn })
+        .from(supportedCrops)
+        .where(eq(supportedCrops.isActive, true)),
       db
         .select({
+          cropId: cropDiseases.cropId,
+          slug: cropDiseases.slug,
           name: cropDiseases.name,
           symptoms: cropDiseases.symptoms,
           organicTreatment: cropDiseases.organicTreatment,
@@ -521,79 +761,217 @@ farmerRouter.post('/chat/send', async (req: AuthRequest, res) => {
         })
         .from(governmentSchemes)
         .where(eq(governmentSchemes.isPublished, true)),
+      db
+        .select({ role: chatMessages.role, content: chatMessages.content })
+        .from(chatMessages)
+        .where(eq(chatMessages.conversationId, convoId))
+        .orderBy(desc(chatMessages.createdAt))
+        .limit(6),
+      getDiseaseReferences(),
+      getAiQuickFaqs(),
     ]);
 
-    const recentHistory = await db
-      .select({ role: chatMessages.role, content: chatMessages.content })
-      .from(chatMessages)
-      .where(eq(chatMessages.conversationId, convoId))
-      .orderBy(desc(chatMessages.createdAt))
-      .limit(8);
+    const isFreshStandalone = !parsedImg && recentHistory.length <= 1;
+
+    // 1. Instant verified Admin FAQ match (text-only) — sub-100ms response, zero AI wait
+    if (!parsedImg) {
+      const matchedFaq = matchQuickFaq(quickFaqs, { message, cropSlug, language });
+      if (matchedFaq) {
+        const faqFollowUps =
+          matchedFaq.followUps.length > 0
+            ? matchedFaq.followUps.slice(0, 3)
+            : (DEFAULT_FOLLOW_UPS[language] ?? DEFAULT_FOLLOW_UPS.en);
+        const [assistantMsg] = await db
+          .insert(chatMessages)
+          .values({
+            conversationId: convoId,
+            role: 'assistant',
+            content: matchedFaq.answer,
+            language,
+          })
+          .returning();
+        await db
+          .update(chatConversations)
+          .set({ updatedAt: new Date(), language })
+          .where(eq(chatConversations.id, convoId));
+        res.json({
+          conversationId: convoId,
+          message: assistantMsg,
+          followUps: faqFollowUps,
+          source: 'faq',
+        });
+        return;
+      }
+    }
+
+    // 2. Short-lived server cache for identical standalone text questions
+    if (isFreshStandalone) {
+      const cached = getCachedChatReply({ cropSlug, language, message });
+      if (cached) {
+        const [assistantMsg] = await db
+          .insert(chatMessages)
+          .values({
+            conversationId: convoId,
+            role: 'assistant',
+            content: cached.reply,
+            language,
+          })
+          .returning();
+        await db
+          .update(chatConversations)
+          .set({ updatedAt: new Date(), language })
+          .where(eq(chatConversations.id, convoId));
+        res.json({
+          conversationId: convoId,
+          message: assistantMsg,
+          followUps: cached.followUps,
+          source: 'cache',
+        });
+        return;
+      }
+    }
+
+    const cropById = new Map(crops.map((c) => [c.id, c]));
+    const lowerMessage = message.toLowerCase();
+    const keywords = lowerMessage
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+
+    // Keep prompt lean & accurate: focus diseases on the selected crop or keyword matches
+    let relevantDiseases = diseases;
+    if (cropSlug !== 'general') {
+      const targetCrop = crops.find((c) => normalizeSlug(c.slug) === cropSlug);
+      if (targetCrop) {
+        relevantDiseases = diseases.filter((d) => d.cropId === targetCrop.id);
+      }
+    } else if (keywords.length > 0) {
+      const scored = diseases
+        .map((d) => {
+          const cropName = (cropById.get(d.cropId)?.nameEn ?? '').toLowerCase();
+          const adminCue = (references[normalizeSlug(d.slug)]?.visualCue ?? '').toLowerCase();
+          const haystack = `${cropName} ${d.name} ${d.symptoms} ${adminCue}`.toLowerCase();
+          const score = keywords.reduce((acc, kw) => acc + (haystack.includes(kw) ? 1 : 0), 0);
+          return { d, score };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 6);
+      relevantDiseases = scored.length > 0 ? scored.map((x) => x.d) : diseases.slice(0, 6);
+    } else {
+      relevantDiseases = diseases.slice(0, 6);
+    }
+
+    const diseaseSnapshot = relevantDiseases
+      .map((d) => {
+        const cropLabel = cropById.get(d.cropId)?.nameEn ?? 'Crop';
+        const adminCue = references[normalizeSlug(d.slug)]?.visualCue?.trim();
+        const cueNote = adminCue ? ` | Cue=${compactText(adminCue, 90)}` : '';
+        return `[${cropLabel}] ${d.name}: Org=${compactText(d.organicTreatment, 110)} | Chem=${compactText(d.chemicalTreatment, 110)} | Prev=${compactText(d.prevention, 90)}${cueNote}`;
+      })
+      .join('\n');
+
+    const wantsSchemes = SCHEME_KEYWORD_RE.test(message);
+    const schemeSnapshot = wantsSchemes
+      ? schemes
+          .map((s) => `${s.name}: ${compactText(s.benefits, 120)} (${s.officialUrl})`)
+          .join('\n')
+      : `Available schemes: ${schemes.map((s) => s.name).join(', ')}`;
 
     const historyText = recentHistory
       .reverse()
-      .map((m) => `${m.role === 'user' ? 'Farmer' : 'DhartiMitr'}: ${m.content}`)
+      .map(
+        (m) =>
+          `${m.role === 'user' ? 'Farmer' : 'DhartiMitr'}: ${compactText(m.content, 360)}`,
+      )
       .join('\n');
 
-    const knowledgeSnapshot =
-      diseases
-        .slice(0, 16)
-        .map(
-          (d) =>
-            `${d.name}: Organic=${d.organicTreatment} | Chemical=${d.chemicalTreatment} | Prevention=${d.prevention}`,
-        )
-        .join('\n') +
-      '\nSchemes:\n' +
-      schemes.map((s) => `${s.name}: ${s.benefits} (${s.officialUrl})`).join('\n');
-
-    const languageName =
-      language === 'kn'
-        ? 'Kannada (ಕನ್ನಡ)'
-        : language === 'hi'
-          ? 'Hindi (हिन्दी)'
-          : language === 'mr'
-            ? 'Marathi (मराठी)'
-            : language === 'te'
-              ? 'Telugu (తెలుగు)'
-              : 'English';
+    const languageName = getLanguageDisplayName(language, true);
 
     const contentBlocks: Array<
       | { type: 'text'; text: string }
       | { type: 'image'; mime_type: string; data: string }
     > = [];
 
-    if (imageData) {
-      const parsedImg = parseDataUrl(imageData);
-      if (parsedImg) {
-        contentBlocks.push({
-          type: 'image',
-          mime_type: parsedImg.mimeType,
-          data: parsedImg.base64,
-        });
-      }
+    if (parsedImg) {
+      contentBlocks.push({
+        type: 'image',
+        mime_type: parsedImg.mimeType,
+        data: parsedImg.base64,
+      });
     }
 
     contentBlocks.push({
       type: 'text',
-      text: `Recent conversation:\n${historyText}\n\nLatest farmer question (crop context: ${cropSlug}): ${message}\nAnswer clearly and simply in ${languageName}.`,
+      text: `Recent chat:\n${historyText}\n\nCrop focus: ${cropSlug}\nFarmer question: ${message}\nReply clearly and briefly in ${languageName}, plus 3 short follow-up questions.`,
     });
 
-    const interaction = await ai.interactions.create({
-      model: DARTIMITR_AI_MODEL,
-      system_instruction: `You are DhartiMitr AI, a helpful multilingual smart-farming assistant for Indian farmers.
-Focus primarily on the six supported crops: Rice (Paddy), Tomato, Maize, Cotton, Ragi (Finger Millet), and Sugarcane.
-Respond in simple, practical, farmer-friendly ${languageName} using short paragraphs and numbered steps when helpful.
-Always prefer verified treatments and official government schemes from the knowledge base below. Never fabricate chemical dosages, subsidy amounts, or government URLs. Recommend consulting the local Raitha Samparka Kendra (RSK) for chemical label verification.
+    const { result: interaction } = await callGeminiWithFallback((model) =>
+      ai.interactions.create({
+        model,
+        // Use minimal thinking for fast text answers; low when analyzing an attached leaf photo
+        generation_config: { thinking_level: parsedImg ? 'low' : 'minimal' },
+        system_instruction: `You are the DhartiMitr Agricultural Assistant helping farmers in Karnataka and India.
 
-Verified Knowledge Reference:
-${knowledgeSnapshot}`,
-      input: contentBlocks,
-      store: false,
-    });
+Rules:
+1. If the question IS related to agriculture (crop diseases, pests, fertilizers, soil, irrigation, weather, mandi prices, farm profit, or government schemes):
+   - Give a clear, practical, farmer-friendly answer in 3–4 short lines.
+   - Prioritize guidance for the 6 supported crops: Rice (Paddy), Tomato, Maize, Cotton, Ragi, and Sugarcane, while still helping with general farming questions.
+   - Ground treatments and schemes in the verified reference below. Always advise consulting a local Krishi Vigyan Kendra (KVK) or agriculture officer before using heavy chemical pesticides.
+   - Reply in ${languageName} (matching the user's language, e.g. English, Kannada, or Hindi).
+2. If the question is NOT related to agriculture:
+   - Politely decline and redirect back to farming. In English reply with: "I can only help with farming, crops, mandi prices, weather, and government schemes. Please ask an agriculture-related question!" (translate naturally if replying in another language).
+3. Never make up exact live prices, dosages you are unsure of, subsidy amounts, URLs, or government scheme deadlines.
+4. Always return 3 very short, helpful followUps (under 7 words each) in ${languageName} that the farmer might tap next (for off-topic replies, suggest 3 helpful farming questions).
 
+Verified Reference:
+${diseaseSnapshot}
+${schemeSnapshot}`,
+        input: contentBlocks,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: {
+                type: 'string',
+                description: 'Short, practical farmer-friendly answer in the requested language',
+              },
+              followUps: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Exactly 3 short tap-friendly follow-up questions under 7 words each',
+              },
+            },
+            required: ['reply', 'followUps'],
+          },
+        },
+      }),
+    );
+
+    const rawOutput = interaction.output_text?.trim() || '';
+    const parsedChat = safeParseJsonObject(rawOutput);
     const reply =
-      interaction.output_text?.trim() ||
-      'I could not generate a helpful answer right now. Please try rephrasing your question.';
+      typeof parsedChat?.reply === 'string' && parsedChat.reply.trim()
+        ? parsedChat.reply.trim()
+        : rawOutput ||
+          'I could not generate a helpful answer right now. Please try rephrasing your question.';
+
+    const rawFollowUps = Array.isArray(parsedChat?.followUps)
+      ? parsedChat.followUps
+          .map((item) => (typeof item === 'string' ? item.trim() : ''))
+          .filter((s) => s.length > 0 && s.length <= 70)
+          .slice(0, 3)
+      : [];
+    const followUps =
+      rawFollowUps.length > 0
+        ? rawFollowUps
+        : (DEFAULT_FOLLOW_UPS[language] ?? DEFAULT_FOLLOW_UPS.en);
+
+    if (isFreshStandalone && parsedChat?.reply) {
+      setCachedChatReply({ cropSlug, language, message, reply, followUps });
+    }
 
     const [assistantMsg] = await db
       .insert(chatMessages)
@@ -610,11 +988,11 @@ ${knowledgeSnapshot}`,
       .set({ updatedAt: new Date(), language })
       .where(eq(chatConversations.id, convoId));
 
-    res.json({ conversationId: convoId, message: assistantMsg });
+    res.json({ conversationId: convoId, message: assistantMsg, followUps, source: 'ai' });
   } catch (error) {
     console.error('Chat error:', error);
-    res.status(502).json({
-      error: 'AI Assistant is temporarily unavailable. Please try again in a moment.',
+    res.status(isRateLimitError(error) ? 429 : 502).json({
+      error: formatGeminiErrorMessage(error, 'chat'),
     });
   }
 });
