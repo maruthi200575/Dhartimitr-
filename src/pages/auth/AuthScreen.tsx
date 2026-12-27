@@ -395,6 +395,124 @@ export function AuthScreen({ onGoLogin, onGoSignup }: AuthScreenProps) {
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
+
+              {/* 2 small farmers slowly walking along the sunlit curved rice terrace bund (lit naturally by sky cycle) */}
+              <div
+                className="pointer-events-none absolute left-[34%] top-[47%] dm-walkers-travel"
+                aria-hidden="true"
+              >
+                <svg className="w-10 sm:w-12 h-auto" viewBox="0 0 46 32" fill="none">
+                  {/* Soft contact shadows on the terrace bund */}
+                  <ellipse cx="14" cy="27.5" rx="5.5" ry="1.6" fill="rgba(16,28,16,0.34)" />
+                  <ellipse cx="32" cy="26.5" rx="5" ry="1.5" fill="rgba(16,28,16,0.32)" />
+
+                  {/* Walker 1 (front) */}
+                  <g className="dm-step-bob">
+                    <circle cx="14" cy="8.5" r="2.1" fill="#2F231B" />
+                    <path d="M11.6 11.4c0-1.1 1-1.7 2.4-1.7s2.4.6 2.4 1.7l.7 6.8h-6.2l.7-6.8z" fill="#8C3B2B" />
+                    <path d="M12.2 11.2h3.6l-.6 6.9h-2.4z" fill="#E8DCC8" opacity="0.55" />
+                    {/* Head basket */}
+                    <ellipse cx="14" cy="6.1" rx="3.1" ry="1.1" fill="#7D5A36" />
+                    <line x1="13" y1="18.2" x2="12.6" y2="26.6" stroke="#2D221A" strokeWidth="1.6" strokeLinecap="round" className="dm-leg-a" />
+                    <line x1="15" y1="18.2" x2="15.4" y2="26.6" stroke="#2D221A" strokeWidth="1.6" strokeLinecap="round" className="dm-leg-b" />
+                  </g>
+
+                  {/* Walker 2 (following slightly behind) */}
+                  <g className="dm-step-bob" style={{ animationDelay: '-0.28s' }}>
+                    <circle cx="32" cy="7.8" r="1.95" fill="#2D2119" />
+                    <path d="M29.8 10.6c0-1 .9-1.6 2.2-1.6s2.2.6 2.2 1.6l.6 6.4h-5.6l.6-6.4z" fill="#E2D9C8" />
+                    <path d="M30.2 10.8h3.6l-.4 3.4h-2.8z" fill="#3D5A45" opacity="0.78" />
+                    <line x1="31.1" y1="17" x2="30.7" y2="25.6" stroke="#2B2018" strokeWidth="1.5" strokeLinecap="round" className="dm-leg-b" />
+                    <line x1="32.9" y1="17" x2="33.3" y2="25.6" stroke="#2B2018" strokeWidth="1.5" strokeLinecap="round" className="dm-leg-a" />
+                  </g>
+                </svg>
+              </div>
+
+              {/* Soft valley mist breathing gently along distant hills */}
+              <div
+                className="pointer-events-none absolute left-0 right-0 top-[21%] h-[13%] dm-mist-breathe"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 60%, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.12) 55%, rgba(255,255,255,0) 80%)',
+                }}
+                aria-hidden="true"
+              />
+
+              {/* Moving translucent sky clouds */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[30%] overflow-hidden" aria-hidden="true">
+                <div className="dm-cloud-pass-a absolute top-[12%] -left-[10%] w-40 sm:w-52 h-8 rounded-full bg-white/35 blur-md" />
+                <div className="dm-cloud-pass-a absolute top-[20%] -left-[4%] w-24 sm:w-32 h-5 rounded-full bg-white/25 blur-sm" />
+                <div className="dm-cloud-pass-b absolute top-[6%] -left-[12%] w-48 sm:w-64 h-10 rounded-full bg-white/30 blur-lg" />
+                <div className="dm-cloud-pass-b absolute top-[28%] -left-[2%] w-28 sm:w-36 h-6 rounded-full bg-white/20 blur-md" />
+              </div>
+
+              {/* Sun arc across the sky during dawn, day & dusk */}
+              <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                <div
+                  className="dm-sun-arc absolute left-[46%] top-[14%] w-12 h-12 sm:w-16 sm:h-16 rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(255,253,230,0.98) 0%, rgba(255,214,112,0.82) 34%, rgba(255,158,64,0.28) 65%, rgba(255,158,64,0) 100%)',
+                  }}
+                />
+                {/* Soft crescent moon during night */}
+                <div className="dm-moon-arc absolute left-[46%] top-[13%] w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-[#F5F2DF] shadow-[0_0_22px_rgba(235,240,255,0.6)]">
+                  <div className="absolute -top-0.5 left-2 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[#132145]/95" />
+                </div>
+              </div>
+
+              {/* Opacity-only sky lighting washes (silky-smooth 60fps in Chrome & Appilix WebView) */}
+              <div
+                className="pointer-events-none absolute inset-0 dm-day-wash"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(135,206,250,0.24) 0%, rgba(255,248,220,0.10) 40%, rgba(255,250,235,0.03) 100%)',
+                }}
+                aria-hidden="true"
+              />
+              <div
+                className="pointer-events-none absolute inset-0 dm-dusk-wash"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(255,126,70,0.34) 0%, rgba(220,104,55,0.18) 38%, rgba(42,24,38,0.24) 100%)',
+                }}
+                aria-hidden="true"
+              />
+              <div
+                className="pointer-events-none absolute inset-0 dm-night-wash"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(11,22,52,0.70) 0%, rgba(16,30,62,0.56) 42%, rgba(8,16,34,0.58) 100%)',
+                }}
+                aria-hidden="true"
+              />
+
+              {/* Subtle night stars in upper sky */}
+              <svg
+                className="pointer-events-none absolute inset-x-0 top-0 w-full h-[26%] dm-stars-cycle"
+                viewBox="0 0 400 90"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <circle cx="38" cy="18" r="1.2" fill="#FFFDF0" opacity="0.9" />
+                <circle cx="76" cy="34" r="0.9" fill="#E8F1FF" opacity="0.75" />
+                <circle cx="118" cy="14" r="1.3" fill="#FFFDF0" opacity="0.95" />
+                <circle cx="162" cy="26" r="0.8" fill="#FFFDF0" opacity="0.7" />
+                <circle cx="238" cy="16" r="1.2" fill="#E8F1FF" opacity="0.9" />
+                <circle cx="284" cy="28" r="1.0" fill="#FFFDF0" opacity="0.8" />
+                <circle cx="326" cy="14" r="1.4" fill="#FFFDF0" opacity="0.95" />
+                <circle cx="362" cy="30" r="0.9" fill="#E8F1FF" opacity="0.8" />
+                <circle cx="195" cy="40" r="0.75" fill="#FFFDF0" opacity="0.65" />
+              </svg>
+
+              {/* Warm lantern pinpoints on distant village huts at dusk & night */}
+              <div className="pointer-events-none absolute inset-0 dm-village-glow" aria-hidden="true">
+                <span className="absolute left-[22.8%] top-[33.5%] w-1.5 h-1.5 rounded-full bg-[#FFD27D] shadow-[0_0_8px_3px_rgba(255,196,88,0.8)]" />
+                <span className="absolute left-[26.8%] top-[33.2%] w-1.5 h-1.5 rounded-full bg-[#FFD27D] shadow-[0_0_8px_3px_rgba(255,196,88,0.75)]" />
+                <span className="absolute left-[66.2%] top-[34.2%] w-1.5 h-1.5 rounded-full bg-[#FFD27D] shadow-[0_0_8px_3px_rgba(255,196,88,0.8)]" />
+                <span className="absolute left-[82.6%] top-[32.8%] w-1.5 h-1.5 rounded-full bg-[#FFD27D] shadow-[0_0_9px_3px_rgba(255,196,88,0.85)]" />
+              </div>
+
               <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
               <div className="absolute bottom-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/55 backdrop-blur-sm text-white text-[11px] font-medium">

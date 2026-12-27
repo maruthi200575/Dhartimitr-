@@ -182,6 +182,241 @@
   animation: dm-cloud-drift-slow 28s ease-in-out infinite;
 }
 
+/* Living Hero Farm Scene: Opacity-only GPU layers for silky day-night transitions on Android WebViews */
+@keyframes dm-day-wash {
+  0%, 10%, 56%, 100% {
+    opacity: 0;
+  }
+  24%, 42% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes dm-dusk-wash {
+  0%, 40%, 76%, 100% {
+    opacity: 0;
+  }
+  56%, 64% {
+    opacity: 0.88;
+  }
+}
+
+@keyframes dm-night-wash {
+  0%, 58%, 95%, 100% {
+    opacity: 0;
+  }
+  74%, 87% {
+    opacity: 1;
+  }
+}
+
+@keyframes dm-sun-arc {
+  0% {
+    transform: translate3d(-18%, 22%, 0) scale(0.95);
+    opacity: 0.85;
+  }
+  22% {
+    transform: translate3d(-4%, -20%, 0) scale(1.08);
+    opacity: 0.98;
+  }
+  42% {
+    transform: translate3d(14%, -16%, 0) scale(1.04);
+    opacity: 0.95;
+  }
+  58% {
+    transform: translate3d(30%, 24%, 0) scale(1.0);
+    opacity: 0.88;
+  }
+  68%, 90% {
+    transform: translate3d(36%, 44%, 0) scale(0.75);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(-18%, 22%, 0) scale(0.95);
+    opacity: 0.85;
+  }
+}
+
+@keyframes dm-moon-arc {
+  0%, 64% {
+    transform: translate3d(-18%, 22%, 0) scale(0.8);
+    opacity: 0;
+  }
+  74% {
+    transform: translate3d(-6%, -6%, 0) scale(1);
+    opacity: 0.92;
+  }
+  84% {
+    transform: translate3d(10%, -10%, 0) scale(1);
+    opacity: 0.95;
+  }
+  92%, 100% {
+    transform: translate3d(24%, 14%, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-stars-cycle {
+  0%, 66%, 94%, 100% {
+    opacity: 0;
+  }
+  75%, 87% {
+    opacity: 0.88;
+  }
+}
+
+@keyframes dm-village-glow {
+  0%, 54%, 94%, 100% {
+    opacity: 0;
+  }
+  64%, 88% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes dm-cloud-pass-a {
+  0% {
+    transform: translate3d(-28%, 0, 0);
+  }
+  100% {
+    transform: translate3d(128%, 0, 0);
+  }
+}
+
+@keyframes dm-cloud-pass-b {
+  0% {
+    transform: translate3d(-34%, 0, 0);
+  }
+  100% {
+    transform: translate3d(126%, 0, 0);
+  }
+}
+
+@keyframes dm-mist-breathe {
+  0%, 100% {
+    transform: translate3d(-3%, 0, 0);
+    opacity: 0.24;
+  }
+  50% {
+    transform: translate3d(3%, -2px, 0);
+    opacity: 0.42;
+  }
+}
+
+@keyframes dm-walkers-travel {
+  0% {
+    transform: translate3d(0px, 0px, 0) scale(0.95);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.94;
+  }
+  86% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(260%, -58%, 0) scale(0.76);
+    opacity: 0;
+  }
+}
+
+@keyframes dm-leg-swing-a {
+  0%, 100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes dm-leg-swing-b {
+  0%, 100% {
+    transform: rotate(16deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+}
+
+@keyframes dm-step-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.2px);
+  }
+}
+
+.dm-day-wash {
+  animation: dm-day-wash 36s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.dm-dusk-wash {
+  animation: dm-dusk-wash 36s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.dm-night-wash {
+  animation: dm-night-wash 36s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.dm-sun-arc {
+  animation: dm-sun-arc 36s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.dm-moon-arc {
+  animation: dm-moon-arc 36s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.dm-stars-cycle {
+  animation: dm-stars-cycle 36s ease-in-out infinite;
+}
+
+.dm-village-glow {
+  animation: dm-village-glow 36s ease-in-out infinite;
+}
+
+.dm-cloud-pass-a {
+  animation: dm-cloud-pass-a 30s linear infinite;
+  will-change: transform;
+}
+
+.dm-cloud-pass-b {
+  animation: dm-cloud-pass-b 44s linear infinite;
+  animation-delay: -18s;
+  will-change: transform;
+}
+
+.dm-mist-breathe {
+  animation: dm-mist-breathe 20s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.dm-walkers-travel {
+  animation: dm-walkers-travel 26s linear infinite;
+  will-change: transform, opacity;
+}
+
+.dm-leg-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: dm-leg-swing-a 1.15s ease-in-out infinite;
+}
+
+.dm-leg-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: dm-leg-swing-b 1.15s ease-in-out infinite;
+}
+
+.dm-step-bob {
+  animation: dm-step-bob 0.58s ease-in-out infinite;
+}
+
 /* Standard sRGB sky gradients (safe in older Android WebViews where oklab gradients may be ignored) */
 .dm-sky-clear {
   background: linear-gradient(135deg, #135DA8 0%, #2D8CE0 52%, #68B7F5 100%);
