@@ -60,7 +60,7 @@ export function FarmerApp() {
       }
       const res = await fetch(`/api/public/weather?${qs.toString()}`);
       const data = (await res.json().catch(() => ({}))) as Partial<WeatherData> & { error?: string };
-      if (!res.ok || !('temperature' in data)) {
+      if (!res.ok || !data.current || typeof data.current.temperature !== 'number') {
         throw new Error(data.error || 'Weather service unavailable.');
       }
       setWeather(data as WeatherData);
