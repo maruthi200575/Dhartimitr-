@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '../../db/index.ts';
+import { db, describeDatabaseError } from '../../db/index.ts';
 import {
   farmerProfiles,
   profiles,
@@ -216,6 +216,11 @@ authRouter.post('/register', async (req, res) => {
     });
   } catch (error) {
     console.error('Email/password register error:', error);
+    const dbErr = describeDatabaseError(error);
+    if (dbErr) {
+      res.status(dbErr.status).json({ error: dbErr.message });
+      return;
+    }
     res.status(500).json({ error: 'Unable to create account right now. Please try again.' });
   }
 });
@@ -343,6 +348,11 @@ authRouter.post('/login', async (req, res) => {
     });
   } catch (error) {
     console.error('Login error:', error);
+    const dbErr = describeDatabaseError(error);
+    if (dbErr) {
+      res.status(dbErr.status).json({ error: dbErr.message });
+      return;
+    }
     res.status(500).json({ error: 'Unable to sign in right now. Please try again.' });
   }
 });
@@ -387,8 +397,13 @@ authRouter.post('/forgot-password', async (req, res) => {
 authRouter.post('/sync', requireFirebaseAuth, async (req: AuthRequest, res) => {
   try {
     const fbUser = req.firebaseUser!;
-    const email = (fbUser.email ?? '').toLowerCase();
-    const isAuthorizedAdmin = AUTHORIZED_ADMIN_EMAILS.has(email);
+    const email = (fbUser.email ?? '').trim().toLowerCase();
+    if (!email) {
+      res.status(400).json({ error: 'Your Google account did not share an email address.' });
+      return;
+    }
+    const isEmailVerified = fbUser.email_verified !== false;
+    const isAuthorizedAdmin = isEmailVerified && AUTHORIZED_ADMIN_EMAILS.has(email);
 
     const existing = await db
       .select()
@@ -398,12 +413,14 @@ authRouter.post('/sync', requireFirebaseAuth, async (req: AuthRequest, res) => {
 
     let profileRow;
     if (existing.length === 0) {
-      // Check if an email/password account already exists with this same verified email
-      const byEmail = await db
-        .select()
-        .from(profiles)
-        .where(sql`LOWER(${profiles.email}) = ${email}`)
-        .limit(1);
+      // Only link to an existing email/password account when the email is verified
+      const byEmail = isEmailVerified
+        ? await db
+            .select()
+            .from(profiles)
+            .where(sql`LOWER(${profiles.email}) = ${email}`)
+            .limit(1)
+        : [];
 
       if (byEmail.length > 0) {
         const updated = await db
@@ -429,8 +446,23 @@ authRouter.post('/sync', requireFirebaseAuth, async (req: AuthRequest, res) => {
             status: 'active',
             onboardingCompleted: isAuthorizedAdmin,
           })
+          .onConflictDoNothing({ target: profiles.uid })
           .returning();
-        profileRow = inserted[0];
+
+        if (inserted.length > 0) {
+          profileRow = inserted[0];
+        } else {
+          // Concurrent /sync created the profile row first; fetch it safely
+          const refetch = await db
+            .select()
+            .from(profiles)
+            .where(eq(profiles.uid, fbUser.uid))
+            .limit(1);
+          if (refetch.length === 0) {
+            throw new Error('Unable to initialize profile after concurrent sync.');
+          }
+          profileRow = refetch[0];
+        }
 
         await db
           .insert(userRoles)
@@ -492,6 +524,11 @@ authRouter.post('/sync', requireFirebaseAuth, async (req: AuthRequest, res) => {
     });
   } catch (error) {
     console.error('Auth sync error:', error);
+    const dbErr = describeDatabaseError(error);
+    if (dbErr) {
+      res.status(dbErr.status).json({ error: dbErr.message });
+      return;
+    }
     res.status(500).json({ error: 'Failed to synchronize account. Please try again.' });
   }
 });

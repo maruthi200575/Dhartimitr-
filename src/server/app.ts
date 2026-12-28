@@ -4,7 +4,7 @@ import { publicRouter } from './routes/public.ts';
 import { farmerRouter } from './routes/farmer.ts';
 import { providerRouter } from './routes/provider.ts';
 import { adminRouter } from './routes/admin.ts';
-import { getDbConnectionMeta } from '../db/index.ts';
+import { getDbConnectionMeta, isServerlessRuntime } from '../db/index.ts';
 
 export function createApiApp(getMigrationState?: () => { migrated: boolean; skipped?: boolean }) {
   const app = express();
@@ -18,7 +18,7 @@ export function createApiApp(getMigrationState?: () => { migrated: boolean; skip
     res.json({
       status: 'ok',
       service: 'dhartimitr',
-      runtime: process.env['NETLIFY'] ? 'netlify-functions' : 'node',
+      runtime: isServerlessRuntime() ? 'netlify-functions' : 'node',
       db: {
         mode: meta.mode,
         hostConfigured: meta.hostConfigured,
