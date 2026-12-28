@@ -55,8 +55,13 @@ export function formatAuthError(err: unknown): string {
       return 'Google Sign-In popup was blocked by this device. Please sign in using your Email/Phone and Password above.';
     case 'auth/cancelled-popup-request':
       return 'Sign-in request was cancelled. Please tap Login once and try again.';
-    case 'auth/unauthorized-domain':
-      return 'This app domain is not yet authorized for Google Sign-In. Please sign in with Email/Phone and Password, or add this domain in Firebase Console → Authorized domains.';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? ` "${window.location.hostname}"`
+          : '';
+      return `Google Sign-In is not yet authorized for domain${host}. Add it in Firebase Console (${firebaseConfig.projectId}) → Authentication → Settings → Authorized domains, or sign in with Email/Phone and Password above.`;
+    }
     case 'auth/operation-not-supported-in-this-environment':
     case 'auth/web-storage-unsupported':
       return 'Google Sign-In is restricted in this Android app view. Please sign in using your Email/Phone and Password above.';
@@ -107,8 +112,11 @@ export const signInWithGoogle = async (targetRole?: string | null) => {
     try {
       await signInWithRedirect(auth, googleAuthProvider);
       return;
-    } catch {
+    } catch (redirectErr: unknown) {
       savePendingRedirectRole(null);
+      if (getFirebaseErrorCode(redirectErr) === 'auth/unauthorized-domain') {
+        throw new Error(formatAuthError(redirectErr));
+      }
       throw new Error(
         'Google Sign-In is restricted inside the Android app view. Please sign in using your Email/Phone and Password above.',
       );
@@ -130,8 +138,11 @@ export const signInWithGoogle = async (targetRole?: string | null) => {
       try {
         await signInWithRedirect(auth, googleAuthProvider);
         return;
-      } catch {
+      } catch (redirectErr: unknown) {
         savePendingRedirectRole(null);
+        if (getFirebaseErrorCode(redirectErr) === 'auth/unauthorized-domain') {
+          throw new Error(formatAuthError(redirectErr));
+        }
         throw new Error(
           'Google Sign-In is restricted inside the Android app view. Please sign in using your Email/Phone and Password above.',
         );
